@@ -1,5 +1,6 @@
-// Device-local profile. This static host has no account server, so nothing here
-// is server-validated and nothing here can grant VIP or a Meta login.
+// Device-local profile. Zolts, the name, and the inventory live in this browser.
+// Nothing here is checked by a server. A saved owner hash only unlocks tools
+// on this device. It does not prove who the player is.
 import { sanitizeName } from './util.js';
 import { G } from './state.js';
 
@@ -7,11 +8,19 @@ const KEY = 'btm-profile-v1';
 
 const DEFAULTS = {
   v: 1,
-  name: 'Guest',
+  name: 'Monkie',
   deviceId: '',
   xp: 0,
+  color: { r: 0.24, g: 0.8, b: 0.29 },
+  zolts: 0,
+  owned: {},
+  backpack: [],
+  hat: '',
+  wearingPack: false,
+  monsterPick: 'original',
+  ownerHash: '',
   unlocked: { original: true, brute: false, chainsaw: false, digger: false },
-  selected: 'original',
+  selected: 'monkie',
   equippedOnce: {},
   cosmetics: { ash: false, moss: false, armor: false },
   equipped: { skin: 'default', armor: false, claws: 'bone' },
@@ -69,12 +78,31 @@ export function load() {
       profile.achievements = p.achievements || {};
       profile.maps = p.maps || {};
       profile.equippedOnce = p.equippedOnce || {};
-      profile.name = sanitizeName(profile.name);
+      profile.name = sanitizeName(profile.name || 'Monkie');
+      if (!profile.color || typeof profile.color.r !== 'number') profile.color = fresh().color;
+      profile.color.r = clamp01(profile.color.r);
+      profile.color.g = clamp01(profile.color.g);
+      profile.color.b = clamp01(profile.color.b);
+      profile.zolts = Math.max(0, Math.floor(Number(profile.zolts) || 0));
+      if (!profile.owned || typeof profile.owned !== 'object') profile.owned = {};
+      if (!Array.isArray(profile.backpack)) profile.backpack = [];
+      profile.backpack = profile.backpack.filter((id) => typeof id === 'string').slice(0, 12);
+      if (profile.selected && profile.selected !== 'monkie') {
+        profile.monsterPick = profile.selected;
+        profile.selected = 'monkie';
+      }
     }
   } catch (e) {
     profile = fresh();
   }
   if (!profile.unlocked.original) profile.unlocked.original = true;
+  if (!profile.selected) profile.selected = 'monkie';
+}
+
+function clamp01(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return 0.5;
+  return Math.max(0.02, Math.min(1, v));
 }
 
 export function save() {
@@ -121,7 +149,7 @@ export function visit(map) {
     if (map === 'warehouse') unlockMonster('brute');
     if (map === 'backrooms') unlockMonster('digger');
     if (map === 'arena') unlockMonster('chainsaw');
-    const ids = ['lobby', 'warehouse', 'backrooms', 'arena'];
+    const ids = ['lobby', 'warehouse', 'backrooms', 'arena', 'mines'];
     if (ids.every((m) => profile.maps[m])) achievement('cartographer');
     save();
   }
@@ -137,8 +165,14 @@ export function stat(key, n) {
 }
 
 export function noteEquip(id) {
+  if (id === 'monkie') {
+    profile.selected = 'monkie';
+    save();
+    return;
+  }
   profile.equippedOnce[id] = true;
-  profile.selected = id;
+  profile.monsterPick = id;
+  profile.selected = 'monkie';
   const all = ['original', 'brute', 'chainsaw', 'digger'];
   if (all.every((m) => profile.equippedOnce[m])) achievement('full-set');
   save();
@@ -155,7 +189,13 @@ export function wipe() {
 }
 
 function label(id) {
-  return ({ original: 'The Original', brute: 'The Brute', chainsaw: 'Chainsaw Head', digger: 'The Digger' })[id] || id;
+  return ({
+    monkie: 'Monkie',
+    original: 'The Original',
+    brute: 'The Brute',
+    chainsaw: 'Chainsaw Head',
+    digger: 'The Digger',
+  })[id] || id;
 }
 
 export function monsterLabel(id) { return label(id); }

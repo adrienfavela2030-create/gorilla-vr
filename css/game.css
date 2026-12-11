@@ -103,6 +103,7 @@ button { cursor: pointer; }
 #hud { left: 12px; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 10px); display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
 #hud .who { display: flex; flex-direction: column; gap: 6px; min-width: 140px; }
 #who { font-weight: 700; letter-spacing: 0.04em; text-shadow: 0 1px 2px #000; }
+#zolts { font-size: 13px; letter-spacing: 0.12em; color: #e0a04a; text-shadow: 0 1px 2px #000; }
 #bar { width: 140px; height: 4px; background: rgba(255,255,255,0.2); }
 #xp { height: 100%; width: 0; background: var(--ink); }
 #lvl { font-size: 12px; letter-spacing: 0.14em; color: var(--dim); }
@@ -225,6 +226,32 @@ body.xr #touch { display: none; }
   border: 1px solid #e7c2c2;
   padding: 12px;
 }
+#signin {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  background: #000;
+  text-align: center;
+}
+#signin.open { display: flex; }
+#signin canvas { width: min(720px, 92vw); height: auto; background: #000; }
+.signsub { margin: 0; letter-spacing: 0.16em; color: var(--dim); }
+#signin button, #signin input {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 10px 16px;
+  min-width: min(320px, 86vw);
+}
+#metaBtn { border-color: #e07a2f; }
+#metaNote { max-width: 460px; color: #e07a2f; }
+#signin .note { max-width: 460px; }
 @media (prefers-reduced-motion: reduce) {
   #boot.zoom #logoC { animation: none; }
   #flash.go { animation: none; opacity: 0; }

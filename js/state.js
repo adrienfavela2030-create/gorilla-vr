@@ -9,6 +9,11 @@ export const G = {
   fps: 0,
   xr: false,
   doorLock: 0,
+  roomMode: 'monkie', // monkie | monster. Monsters only while this is monster.
+  owner: false,
+  ownerOpen: false,
+  items: [],
+  extraButtons: [],
   mapId: 'lobby',
   mapGroup: null,
   colliders: [],

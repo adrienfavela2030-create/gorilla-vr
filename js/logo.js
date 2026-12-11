@@ -36,6 +36,9 @@ const GLYPHS = {
   S: [
     [[0.86, 0.16], [0.58, 0.02], [0.22, 0.1], [0.1, 0.3], [0.28, 0.46], [0.7, 0.54], [0.9, 0.72], [0.7, 0.96], [0.28, 0.98], [0.08, 0.82]],
   ],
+  U: [
+    [[0.16, 0.04], [0.12, 0.62], [0.28, 0.96], [0.72, 0.96], [0.88, 0.62], [0.84, 0.04]],
+  ],
   R: [
     [[0.16, 0.98], [0.18, 0.04]],
     [[0.18, 0.08], [0.62, 0.02], [0.88, 0.2], [0.62, 0.42], [0.18, 0.46]],
@@ -132,11 +135,8 @@ export function drawLogo(canvas) {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, w, h);
   ctx.globalAlpha = 1;
-  const top = fitWord('BE THE', w * 0.72, h * 0.2, 0.18);
-  drawWord(ctx, 'BE THE', w / 2, h * 0.07, top.h, top.gap, 4);
-  const bot = fitWord('MONSTER', w * 0.8, h * 0.5, 0.03);
-  const y2 = Math.min(h * 0.34, h - bot.h - h * 0.06);
-  drawWord(ctx, 'MONSTER', w / 2, y2, bot.h, bot.gap, 21);
+  const word = fitWord('SHUSH', w * 0.86, h * 0.62, 0.05);
+  drawWord(ctx, 'SHUSH', w / 2, (h - word.h) * 0.42, word.h, word.gap, 7);
   // stray chalk dust
   const rnd = rng(99);
   ctx.fillStyle = '#f3f0e7';

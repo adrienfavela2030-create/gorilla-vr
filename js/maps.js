@@ -216,23 +216,23 @@ function buildLobby() {
       'Walls, shelves, pipes and ledges can all be climbed.',
       'There is no joystick walk.',
     ]],
-    ['CREATURES', [
-      'The Original is yours from the start.',
-      'The Brute unlocks when you enter the warehouse.',
-      'The Digger unlocks in the yellow halls.',
-      'Chainsaw Head unlocks in the arena.',
+    ['MONKIES', [
+      'Everyone who joins is a monkie.',
+      'Color, name, and room mode are on the computer.',
+      'Monsters only exist in BE THE MONSTER.',
+      'That mode is set on ShushOS, by the host.',
     ]],
     ['DOORS', [
       'West door: warehouse.',
       'East door: backrooms.',
-      'South door: creature arena, red frame.',
-      'You can also travel from the menu.',
+      'South door: creature arena.',
+      'North plate: the mines. Hit ore with the pickaxe.',
     ]],
     ['THIS BUILD', [
-      'Progress stays in this browser. There is no account server.',
-      'Meta sign-in and VIP need that server, so they are not here.',
-      'Multiplayer uses a public peer broker and will say so if it fails.',
-      'Gore is on by default. Change it in Settings.',
+      'Zolts and your pack stay in this browser.',
+      'They are not checked by a server.',
+      'Meta sign-in needs an app and a verifier. They are not filled in.',
+      'The name vxfs does not unlock owner tools.',
     ]],
   ];
   boards.forEach((b, i) => {
@@ -314,6 +314,12 @@ function buildLobby() {
   travel(map, 'ENTER', -10.55, 1.15, 1.7, Math.PI / 2, 'warehouse');
   travel(map, 'ENTER', 10.55, 1.15, 1.7, -Math.PI / 2, 'backrooms');
   travel(map, 'ENTER', 1.7, 1.15, 7.55, Math.PI, 'arena');
+  sign('MINES', -2.4, 2.15, -7.55, 0);
+  travel(map, 'MINES', -2.4, 1.15, -7.35, 0, 'mines');
+  const cave = new T.Mesh(GEO.box, lambertU(0x121416));
+  cave.scale.set(2.2, 2.4, 0.2);
+  cave.position.set(-2.4, 1.2, -7.7);
+  group.add(cave);
   // frames painted
   box(group, cols, -10.82, 1.35, 0, 0.12, 2.7, 0.12, MAT.metal, { col: false });
   box(group, cols, 10.82, 1.35, 0, 0.12, 2.7, 0.12, MAT.hazard, { col: false });
@@ -329,6 +335,7 @@ function buildLobby() {
   zone(map, -12, -10.15, -1.2, 1.2, 'warehouse');
   zone(map, 10.15, 12, -1.2, 1.2, 'backrooms');
   zone(map, -1.2, 1.2, 6.9, 9, 'arena');
+  zone(map, -3.4, -1.4, -7.7, -6.5, 'mines');
   // mannequin pad
   box(group, cols, 6.3, 0.12, -2.4, 1.4, 0.24, 1.4, MAT.concrete);
   map.mannequinAt = { x: 6.3, y: 0, z: -2.4 };
@@ -672,11 +679,64 @@ function buildArena() {
   return map;
 }
 
+function buildMines() {
+  const group = new T.Group();
+  const cols = [];
+  const map = {
+    id: 'mines', label: 'Mines', group, colliders: cols, props: [], buttons: [], zones: [],
+    spawn: { x: 0, y: 0, z: 4.2, yaw: Math.PI },
+    fog: 0x07080c, near: 1.5, far: 14, digs: [], ores: [],
+  };
+  const rock = lambertU(0x2a2622);
+  const wall = lambertU(0x1a1816);
+  box(group, cols, 0, -0.5, 0, 16, 1, 16, rock, { phys: 'concrete' });
+  roomWalls(group, cols, -7, 7, -7, 7, 4.2, wall, {
+    s: { offset: 0, half: 1.2, top: 2.6 },
+  });
+  box(group, cols, 0, 4.35, 0, 14.4, 0.25, 14.4, wall, { shadow: false });
+  const lamp = new T.PointLight(srgb(0xffb15e), 1.8, 9, 2);
+  lamp.position.set(0.2, 2.6, 3.2);
+  group.add(lamp);
+  const deep = new T.PointLight(srgb(0xffc48a), 2.4, 8, 2);
+  deep.position.set(0.2, 1.8, -2.4);
+  group.add(deep);
+  tube(group, 0, 3.6, 2.5, 1.4, 'x');
+  for (const p of [[-3.2, -1.5], [2.4, -2.2], [0.4, -4.2], [-1.6, 0.6], [3.1, 1.2]]) {
+    const g = new T.Group();
+    const body = new T.Mesh(GEO.ico, lambertU(0x3a342c));
+    body.scale.set(0.46, 0.36, 0.42);
+    body.castShadow = true;
+    const ore = new T.Mesh(GEO.ico, new T.MeshStandardMaterial({
+      color: srgb(0xc47a32),
+      emissive: srgb(0x5a3010),
+      roughness: 0.55,
+      metalness: 0.25,
+    }));
+    ore.scale.set(0.16, 0.12, 0.14);
+    ore.position.set(0.08, 0.06, 0.2);
+    g.add(body, ore);
+    g.position.set(p[0], 0.32, p[1]);
+    group.add(g);
+    cols.push(boxCol(p[0], 0.32, p[1], 0.5, 0.5, 0.5, 0, 'concrete'));
+    map.ores.push({ group: g, hp: 4, cool: 0, x: p[0], y: 0.45, z: p[1], alive: true });
+  }
+  const stand = new T.Mesh(GEO.box, lambertU(0x4a4038));
+  stand.scale.set(0.4, 0.5, 0.4);
+  stand.position.set(1.4, 0.25, 3.2);
+  group.add(stand);
+  travel(map, 'LOBBY', 0, 1.2, 6.55, Math.PI, 'lobby');
+  zone(map, -1.4, 1.4, 5.6, 8, 'lobby');
+  map.sun = sunLight(group);
+  map.sun.intensity = 0.02;
+  return map;
+}
+
 export function buildMaps() {
   MAPS.lobby = buildLobby();
   MAPS.warehouse = buildWarehouse();
   MAPS.backrooms = buildBackrooms();
   MAPS.arena = buildArena();
+  MAPS.mines = buildMines();
 }
 
 export function activate(id) {

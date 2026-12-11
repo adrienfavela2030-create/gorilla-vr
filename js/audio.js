@@ -205,6 +205,7 @@ const AMB = {
   warehouse: { lp: 700, g: 0.04, hum: 120, humG: 0.012 },
   backrooms: { lp: 360, g: 0.05, hum: 119, humG: 0.02, hum2: 121.5 },
   arena: { lp: 220, g: 0.035, hum: 55, humG: 0.02 },
+  mines: { lp: 180, g: 0.045, hum: 48, humG: 0.018 },
 };
 
 export function ambience(next) {

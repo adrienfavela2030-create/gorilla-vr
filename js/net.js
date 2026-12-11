@@ -2,7 +2,7 @@
 // Positions are client-reported. A modified client can lie. That limit is real.
 import { THREE, sanitizeName, randCode, lerpAng } from './util.js';
 import { G } from './state.js';
-import { buildAvatar, attachAvatar, detachAvatar, poseAvatar, applyPack, MONSTERS, packGore } from './monsters.js';
+import { buildAvatar, attachAvatar, detachAvatar, poseAvatar, applyPack, applyBodyColor, MONSTERS, packGore } from './monsters.js';
 import { profile } from './profile.js';
 import { playerHands } from './player.js';
 
@@ -14,6 +14,8 @@ let roomLabel = '';
 let status = 'Offline. Public broker, no dedicated server.';
 let sendT = 0;
 const remotes = new Map();
+const banned = new Set();
+const muted = new Set();
 const _chest = new T.Vector3();
 const _tmp = new T.Vector3();
 const _qa = new T.Quaternion();
@@ -22,6 +24,33 @@ const _qb = new T.Quaternion();
 export function netStatus() { return status; }
 export function roomCode() { return roomLabel; }
 export function inRoom() { return !!peer; }
+export function hosting() { return !peer || isHost; }
+
+export function remoteList() {
+  const out = [];
+  for (const r of remotes.values()) out.push({ id: r.remoteId, name: r.name });
+  return out;
+}
+
+export function setRoomMode(mode) {
+  const next = mode === 'monster' ? 'monster' : 'monkie';
+  if (peer && !isHost) {
+    if (G.toast) G.toast('Only the room host can change the mode.');
+    return false;
+  }
+  if (G.roomMode !== next) {
+    G.roomMode = next;
+    if (G.actions.onMode) G.actions.onMode(next);
+  }
+  return true;
+}
+
+function applyNetMode(mode) {
+  if (mode !== 'monkie' && mode !== 'monster') return;
+  if (G.roomMode === mode) return;
+  G.roomMode = mode;
+  if (G.actions.onMode) G.actions.onMode(mode);
+}
 
 function say(s, toastIt) {
   status = s;
@@ -37,6 +66,8 @@ export function destroyNet() {
   roomLabel = '';
   for (const r of remotes.values()) detachAvatar(r.avatar);
   remotes.clear();
+  banned.clear();
+  muted.clear();
   status = 'Offline. Public broker, no dedicated server.';
 }
 
@@ -50,6 +81,8 @@ function snapshot() {
     t: 's',
     name: profile.name,
     m: p.monsterId,
+    mode: (isHost || !peer) ? G.roomMode : undefined,
+    c: profile.color ? [profile.color.r, profile.color.g, profile.color.b] : null,
     map: G.mapId,
     p: [round(p.pos.x), round(p.pos.y), round(p.pos.z)],
     yaw: round(p.yaw),
@@ -67,9 +100,14 @@ function valid(msg) {
   return true;
 }
 
+function shownMonster(msg) {
+  if (G.roomMode !== 'monster') return 'monkie';
+  return MONSTERS[msg.m] ? msg.m : 'monkie';
+}
+
 function ensureRemote(id, msg) {
   let r = remotes.get(id);
-  const monster = MONSTERS[msg.m] ? msg.m : 'original';
+  const monster = shownMonster(msg);
   if (!r) {
     const name = sanitizeName(msg.name || 'Guest');
     const avatar = buildAvatar(monster, { name });
@@ -113,6 +151,10 @@ function pushSample(r, msg) {
   if (r.samples.length > 10) r.samples.shift();
   r.map = msg.map || r.map;
   if (msg.g) applyPack(r.avatar, msg.g);
+  if (r.avatar.def.monkie && Array.isArray(msg.c) && msg.c.length === 3) {
+    applyBodyColor(r.avatar, { r: msg.c[0], g: msg.c[1], b: msg.c[2] });
+  }
+  r.muted = muted.has(id);
 }
 
 function sampleAt(r, time) {
@@ -170,6 +212,7 @@ function onData(c, msg) {
     if (!valid(msg)) return;
     const id = isHost ? c.peer : (msg.from || c.peer);
     if (peer && id === peer.id) return;
+    if (!isHost && !msg.from) applyNetMode(msg.mode);
     const r = ensureRemote(id, msg);
     pushSample(r, msg);
     if (isHost) {
@@ -185,8 +228,24 @@ function onData(c, msg) {
     }
     if (sender !== (peer && peer.id) && remoteDist(sender) > 3.4) return;
     applyAttack(msg);
+  } else if (msg.t === 'admin') {
+    if (isHost) return;
+    applyAdmin(msg);
   }
 }
+
+function applyAdmin(msg) {
+  if (msg.kind === 'zolts') {
+    const n = Math.max(-100, Math.min(100, Math.floor(Number(msg.n) || 0)));
+    if (G.actions.grantZolts) G.actions.grantZolts(n);
+  } else if (msg.kind === 'tp' && typeof msg.map === 'string' && MAP_OK[msg.map]) {
+    if (G.actions.goto) G.actions.goto(msg.map);
+  } else if (msg.kind === 'mode') {
+    applyNetMode(msg.mode);
+  }
+}
+
+const MAP_OK = { lobby: 1, warehouse: 1, backrooms: 1, arena: 1, mines: 1 };
 
 function setupConn(c, timer) {
   c.on('open', () => {
@@ -235,7 +294,13 @@ export function createRoom() {
     roomLabel = String(pid).replace(/^btm-/, '').toUpperCase();
     say('Hosting ' + roomLabel + '. Others join with that code.', true);
   });
-  peer.on('connection', (c) => setupConn(c));
+  peer.on('connection', (c) => {
+    if (banned.has(c.peer)) {
+      try { c.close(); } catch (e) { /* */ }
+      return;
+    }
+    setupConn(c);
+  });
   peer.on('error', (err) => {
     clearTimeout(timer);
     settled = true;
@@ -329,7 +394,8 @@ function poseRemotes() {
       setHand(r.handL, s.hl);
       setHand(r.handR, s.hr);
     }
-    _chest.set(r.pos.x, r.pos.y + 1.28 * r.avatar.s, r.pos.z);
+    const chestH = r.avatar.def.monkie ? 1.05 : 1.28;
+    _chest.set(r.pos.x, r.pos.y + chestH * r.avatar.s, r.pos.z);
     poseAvatar(r.avatar, {
       chest: _chest,
       yaw: r.yaw,
@@ -345,7 +411,46 @@ function poseRemotes() {
       hideHead: false,
       gore: (profile.settings && profile.settings.gore) || 'on',
     });
+    if (r.muted && r.avatar.label) r.avatar.label.visible = false;
   }
+}
+
+function sendTo(id, msg) {
+  const dest = conns.find((c) => c.peer === id && c.open);
+  if (!dest) return false;
+  dest.send(msg);
+  return true;
+}
+
+export function hostKick(id, ban) {
+  if (!isHost || !G.owner) return false;
+  if (ban) banned.add(id);
+  const dest = conns.find((c) => c.peer === id);
+  if (dest) {
+    try { dest.close(); } catch (e) { /* */ }
+  }
+  const r = remotes.get(id);
+  if (r) { detachAvatar(r.avatar); remotes.delete(id); }
+  return true;
+}
+
+export function hostGiveZolts(id, n) {
+  if (!isHost || !G.owner) return false;
+  return sendTo(id, { t: 'admin', kind: 'zolts', n });
+}
+
+export function hostTeleport(id, map) {
+  if (!isHost || !G.owner) return false;
+  return sendTo(id, { t: 'admin', kind: 'tp', map });
+}
+
+export function hostMute(id) {
+  if (!isHost || !G.owner) return false;
+  if (muted.has(id)) muted.delete(id);
+  else muted.add(id);
+  const r = remotes.get(id);
+  if (r) r.muted = muted.has(id);
+  return muted.has(id);
 }
 
 function limbPoints(r, out) {

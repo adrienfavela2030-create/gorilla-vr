@@ -3,6 +3,15 @@ import { THREE, GEO, lambertU, srgb, span, ik, UP, clamp, basic } from './util.j
 const T = THREE;
 
 export const MONSTERS = {
+  monkie: {
+    id: 'monkie', name: 'Monkie', ability: 'lunge',
+    blurb: 'The player. Short arms, gray face, slim body, no legs.',
+    skin: 0x3dcc4a, skinDark: 0x2a9a38, belly: 0xb0b4ba, face: 0xc5c8ce, claw: 0x2f8f3a,
+    scale: 1, bulk: 0.86, gut: 0.7, handScale: 0.92,
+    upper: 0.34, fore: 0.32, upperR: 0.052, foreR: 0.04,
+    move: { mult: 1.2, maxSpeed: 6.6, vlim: 0.2, unstick: 0.42, handR: 0.05, body: 0.86 },
+    monkie: true,
+  },
   original: {
     id: 'original', name: 'The Original', ability: 'lunge',
     blurb: 'Black, legless, long arms. A short lunge.',
@@ -213,6 +222,48 @@ function buildArm(av, side) {
   return { group: g, upper, fore, elbow, hand, wristStub, bruise, side };
 }
 
+function buildMonkieHead(av) {
+  const s = av.s;
+  const skull = new T.Mesh(GEO.ico, av.mats.skin);
+  skull.scale.set(0.155 * s, 0.15 * s, 0.145 * s);
+  skull.position.set(0, 0.02 * s, 0);
+  skull.castShadow = true;
+  av.head.add(skull);
+  const mask = new T.Mesh(GEO.ico, av.mats.face);
+  mask.scale.set(0.112 * s, 0.108 * s, 0.05 * s);
+  mask.position.set(0, -0.008 * s, 0.095 * s);
+  av.head.add(mask);
+  const muzzle = new T.Mesh(GEO.ico, av.mats.face);
+  muzzle.scale.set(0.055 * s, 0.038 * s, 0.042 * s);
+  muzzle.position.set(0, -0.058 * s, 0.125 * s);
+  av.head.add(muzzle);
+  const nose = new T.Mesh(GEO.sphere, lambertU(0x6e747c));
+  nose.scale.set(0.02 * s, 0.014 * s, 0.016 * s);
+  nose.position.set(0, -0.04 * s, 0.158 * s);
+  av.head.add(nose);
+  const eyeW = lambertU(0xf7f8fa);
+  const eyeB = lambertU(0x111111);
+  for (const sx of [-1, 1]) {
+    const eye = new T.Mesh(GEO.sphere, eyeW);
+    eye.scale.setScalar(0.042 * s);
+    eye.position.set(sx * 0.046 * s, 0.028 * s, 0.145 * s);
+    av.head.add(eye);
+    const pupil = new T.Mesh(GEO.sphere, eyeB);
+    pupil.scale.setScalar(0.018 * s);
+    pupil.position.set(sx * 0.046 * s, 0.028 * s, 0.178 * s);
+    av.head.add(pupil);
+    const ear = new T.Mesh(GEO.sphere, av.mats.skin);
+    ear.scale.set(0.026 * s, 0.032 * s, 0.014 * s);
+    ear.position.set(sx * 0.145 * s, 0.03 * s, 0);
+    av.head.add(ear);
+  }
+  const mouth = new T.Mesh(GEO.box, lambertU(0x2a2422));
+  mouth.scale.set(0.04 * s, 0.006 * s, 0.01 * s);
+  mouth.position.set(0, -0.072 * s, 0.15 * s);
+  av.head.add(mouth);
+  av.headFlesh = true;
+}
+
 function buildFleshHead(av) {
   const s = av.s;
   const face = av.mats.face;
@@ -318,13 +369,23 @@ export function buildAvatar(id, opts) {
   av.mats.claw = lambertU(def.claw);
   const bulk = def.bulk || 1;
   // Compact torso under the head. No hips and no legs.
-  addBlob(av.pivot, av.mats.skin, 0.22 * s * bulk, 0.16 * s, 0.14 * s, 0, 0.0, 0.02 * s);
-  addBlob(av.pivot, av.mats.belly, 0.18 * s * (def.gut || 1), 0.12 * s, 0.12 * s, 0, -0.14 * s, 0.03 * s);
-  addBlob(av.pivot, av.mats.skin, 0.07 * s, 0.06 * s, 0.07 * s, 0.2 * s * bulk, 0.04 * s, 0);
-  addBlob(av.pivot, av.mats.skin, 0.07 * s, 0.06 * s, 0.07 * s, -0.2 * s * bulk, 0.04 * s, 0);
+  if (def.monkie) {
+    addBlob(av.pivot, av.mats.skin, 0.15 * s, 0.16 * s, 0.11 * s, 0, -0.02 * s, 0.01 * s);
+    const patch = new T.Mesh(GEO.ico, av.mats.belly);
+    patch.scale.set(0.085 * s, 0.09 * s, 0.035 * s);
+    patch.position.set(0, -0.02 * s, 0.09 * s);
+    patch.castShadow = true;
+    av.pivot.add(patch);
+  } else {
+    addBlob(av.pivot, av.mats.skin, 0.22 * s * bulk, 0.16 * s, 0.14 * s, 0, 0.0, 0.02 * s);
+    addBlob(av.pivot, av.mats.belly, 0.18 * s * (def.gut || 1), 0.12 * s, 0.12 * s, 0, -0.14 * s, 0.03 * s);
+    addBlob(av.pivot, av.mats.skin, 0.07 * s, 0.06 * s, 0.07 * s, 0.2 * s * bulk, 0.04 * s, 0);
+    addBlob(av.pivot, av.mats.skin, 0.07 * s, 0.06 * s, 0.07 * s, -0.2 * s * bulk, 0.04 * s, 0);
+  }
   av.head.position.set(0, 0.22 * s, 0.03 * s);
   av.pivot.add(av.head);
   if (def.saw) buildSawHead(av);
+  else if (def.monkie) buildMonkieHead(av);
   else buildFleshHead(av);
   const headStub = makeStub(0.07 * s, av.mats.skin);
   headStub.position.set(0, 0.26 * s, 0.02 * s);
@@ -388,8 +449,21 @@ export function detachAvatar(av) {
   for (const g of groups) if (g && g.parent) g.parent.remove(g);
 }
 
+export function applyBodyColor(av, rgb) {
+  if (!av || !av.def || !av.def.monkie || !rgb) return;
+  const lin = new T.Color(rgb.r, rgb.g, rgb.b).convertSRGBToLinear();
+  av.mats.skin.color.copy(lin);
+  av.mats.skinD.color.copy(lin).multiplyScalar(0.72);
+  av.mats.claw.color.copy(lin).multiplyScalar(0.82);
+}
+
 export function applyCosmetic(av, cos) {
   const base = av.def;
+  if (base.monkie) {
+    if (av.armorL) av.armorL.visible = false;
+    if (av.armorR) av.armorR.visible = false;
+    return;
+  }
   const pal = cos && SKIN[cos.skin];
   av.mats.skin.color.copy(srgb(pal ? pal.skin : base.skin));
   av.mats.skinD.color.copy(srgb(pal ? pal.skinDark : base.skinDark));
@@ -486,7 +560,8 @@ export function poseAvatar(av, spec) {
     const arm = av.arm[sideName];
     const handSpec = sideName === 'L' ? spec.handL : spec.handR;
     const sh = av.pts['sh' + sideName];
-    sh.set(side * 0.22 * s * bulk, 0.05 * s, 0);
+    const shoulderX = av.def.monkie ? 0.16 : 0.22;
+    sh.set(side * shoulderX * s * bulk, av.def.monkie ? 0.02 * s : 0.05 * s, 0);
     av.pivot.localToWorld(sh);
     const L1 = av.def.upper * s;
     const L2 = av.def.fore * s;

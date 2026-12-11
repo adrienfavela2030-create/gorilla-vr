@@ -1,7 +1,7 @@
 // Arm-driven body. Hands plant on the world and the body moves the other way.
 // Desktop reaches are longer than the mesh so a flat screen can still touch the floor.
 import { THREE, GEO, UP, GRAV, clamp, forward, basic } from './util.js';
-import { buildAvatar, attachAvatar, detachAvatar, applyCosmetic, clearDamage, shovelTip, poseAvatar, MONSTERS, hangQuat, plantQuat, quatFromController } from './monsters.js';
+import { buildAvatar, attachAvatar, detachAvatar, applyCosmetic, applyBodyColor, clearDamage, shovelTip, poseAvatar, MONSTERS, hangQuat, plantQuat, quatFromController } from './monsters.js';
 import { probe, sweep, slipFor, groundHeight } from './collision.js';
 import { G } from './state.js';
 import { sfx, saw, growl, unlock } from './audio.js';
@@ -9,6 +9,7 @@ import { profile, noteEquip, isUnlocked, stat } from './profile.js';
 import { MAPS, digNear, digHit } from './maps.js';
 import { rip, puff, goreLevel, debrisNear, dropHolds } from './gore.js';
 import { nearestProp, shoveProp, releaseProps } from './props.js';
+import { tryGrabItem, releaseItem, unparentWorn, restoreWorn } from './items.js';
 import { grabCandidates, ripDistance } from './npcs.js';
 
 const T = THREE;
@@ -78,17 +79,24 @@ export function metrics() {
       armScale: clamp(eye / 1.58, 0.82, 1.12) * s,
     };
   }
-  // The body stays up by the head. Hands reach the floor on their own.
-  return { eyeY: 1.48 * s, shoulderY: 1.3 * s, chestY: 1.16 * s, armScale: s };
+  // Short arms. The body dips when a hand reaches down so a push still hits the floor.
+  const hy = Math.min(hands[0].local.y, hands[1].local.y);
+  const drop = player.avatar && player.avatar.def.monkie ? clamp((0.28 - hy) * 0.5, 0, 0.4) : 0;
+  return { eyeY: 1.4 * s - drop, shoulderY: 1.16 * s - drop, chestY: 1.02 * s - drop, armScale: s };
 }
 
 function desktopTarget(hand, pad, out) {
   // Drag down (pad.y < 0) drives the hand through the floor and backward,
   // which is what shoves the body up and forward.
   const py = pad.y;
-  const y = clamp(0.06 + py * 1.15, -0.75, 1.75);
-  const z = 0.34 + py * 0.5;
-  const x = hand.side * 0.28 + pad.x * 0.62;
+  const y = clamp(0.62 + py * 1.2, -0.55, 1.6);
+  const z = 0.22 + py * 0.45;
+  const x = hand.side * 0.34 + pad.x * 0.55;
+  const held = hands[hand.index].hold;
+  if (held && held.type === 'item' && py > 0.25 && Math.abs(pad.x) < 0.55) {
+    if (held.item.kind === 'pack') return out.set(hand.side * 0.16, 1.02, -0.24);
+    if (held.item.kind === 'hat') return out.set(hand.side * 0.05, 1.32, 0.14);
+  }
   return out.set(x, y, z);
 }
 
@@ -187,6 +195,7 @@ function breakLocal() {
 }
 
 function onPlayerImpact(spd) {
+  if (G.roomMode !== 'monster') return;
   if (spd >= 13.5) {
     player.koT = 2.6;
     breakLocal();
@@ -201,8 +210,14 @@ function physics(dt) {
   const prevY = player.vel.y;
   _a.copy(player.pos);
   if (player.koT > 0) player.vel.multiplyScalar(Math.exp(-1.5 * dt));
-  player.vel.y -= GRAV * dt;
-  if (player.vel.y < -22) player.vel.y = -22;
+  if (player.fly) {
+    player.vel.y *= Math.exp(-1.2 * dt);
+    if (player.rise) player.vel.y = 2.6;
+    if (player.sink) player.vel.y = -2.6;
+  } else {
+    player.vel.y -= GRAV * dt;
+    if (player.vel.y < -22) player.vel.y = -22;
+  }
   const air = Math.exp(-0.15 * dt);
   player.vel.x *= air;
   player.vel.z *= air;
@@ -210,7 +225,8 @@ function physics(dt) {
 
   const m = metrics();
   player.metrics = m;
-  const maxArm = (G.xr ? 1.7 : 1.65) * Math.max(0.85, m.armScale);
+  const natural = player.avatar.def.monkie ? 1.22 : 1.65;
+  const maxArm = (G.xr ? Math.max(natural, 1.45) : natural) * Math.max(0.85, m.armScale);
   localToWorld(_h.set(0, m.eyeY, 0.02), _h);
   _move.set(0, 0, 0);
   let nc = 0;
@@ -263,7 +279,7 @@ function physics(dt) {
   if (nc) player.pos.addScaledVector(_move, (player.koT > 0 ? 0.3 : 1) / nc);
 
   let grounded = false;
-  const spheres = [
+  const spheres = player.noclip ? [] : [
     [m.chestY - 0.16, 0.04, 0.2 * def.body],
     [m.chestY, 0.02, 0.18 * def.body],
     [m.eyeY, 0.0, 0.12 * def.body],
@@ -283,10 +299,19 @@ function physics(dt) {
   for (const h of hands) {
     if (h.touch && h.normal.y > 0.45) grounded = true;
   }
+  // The body hovers at head height. Short arms do not rest on the floor, so the
+  // floor itself holds pos.y instead of letting the belly sink down to it.
+  if (nc === 0 && !player.fly && !player.noclip && player.vel.y <= 0) {
+    const floorY = groundHeight(player.pos.x, player.pos.z, Math.max(player.pos.y, 0.15));
+    if (floorY > -20 && player.pos.y <= floorY + 0.08) {
+      player.pos.y = floorY;
+      grounded = true;
+    }
+  }
 
   const was = player.grounded;
-  player.grounded = grounded;
-  if (grounded) {
+  player.grounded = player.fly ? false : grounded;
+  if (grounded && !player.fly) {
     const f = Math.exp(-8 * dt);
     player.vel.x *= f;
     player.vel.z *= f;
@@ -373,6 +398,7 @@ function already(av, part) {
 }
 
 function doRip(npc, part, pos, vel) {
+  if (G.roomMode !== 'monster') return;
   if (!npc || already(npc.avatar, part)) return;
   _f.copy(vel);
   if (_f.lengthSq() < 0.01) _f.set(0, 1, 0);
@@ -405,6 +431,7 @@ function releaseHold(h) {
     hold.prop.held = null;
     hold.prop.sleep = false;
   } else if (hold.type === 'debris') hold.debris.held = null;
+  else if (hold.type === 'item') releaseItem(h, hold.item);
 }
 
 function tryGrab(h, cands, sawOn) {
@@ -440,6 +467,7 @@ function tryGrab(h, cands, sawOn) {
     h.touch = false;
     return;
   }
+  if (tryGrabItem(h)) return;
   const prop = nearestProp(h.vis, 0.14);
   if (prop) {
     h.hold = { type: 'prop', prop };
@@ -479,6 +507,8 @@ export function resolveHands() {
         h.hold.prop.held = { pos: h.vis, vel: h.vel, hand: h, strong: player.monsterId === 'brute' };
       } else if (h.hold.type === 'debris') {
         h.hold.debris.held = { pos: h.vis, vel: h.vel, hand: h };
+      } else if (h.hold.type === 'item') {
+        h.hold.item.held = { pos: h.vis, vel: h.vel, hand: h };
       }
     } else if (h.grip > 0.55 && h.active) tryGrab(h, cands, sawOn);
     else if (!h.hold && h.vel.length() > 1.6) {
@@ -552,7 +582,7 @@ function swingShovel(fromButton) {
 
 export function useAbility() {
   const id = player.monsterId;
-  if (id === 'original') {
+  if (id === 'original' || id === 'monkie') {
     if (player.cd > 0) return;
     forward(player.yaw, _f);
     player.vel.x += _f.x * 6.4;
@@ -626,6 +656,11 @@ function pollXR() {
         player.abilityPrev = down;
         if (secondary && !player.secPrev) G.input.menu = true;
         player.secPrev = secondary;
+      }
+      if (src.handedness === 'left') {
+        const yb = !!(gp.buttons[4] && gp.buttons[4].pressed);
+        if (yb && !player.yPrev && G.actions.toggleOwner) G.actions.toggleOwner();
+        player.yPrev = yb;
       }
     }
     const xrHand = G.controllers.hands && G.controllers.hands[h.index];
@@ -802,11 +837,14 @@ export function tickMannequin(dt) {
   const at = MAPS.lobby.mannequinAt;
   const yaw = G.time * 0.35;
   const s = av.s;
-  _chest.set(at.x, at.y + 1.28 * s, at.z);
+  const chestH = av.def.monkie ? 1.08 : 1.28;
+  const hang = (av.def.upper + av.def.fore) * s * (av.def.monkie ? 0.72 : 0.95);
+  _chest.set(at.x, at.y + chestH * s, at.z);
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  manL.pos.set(_chest.x + rx * -0.22 * s, _chest.y - 0.95 * s + Math.sin(G.time * 1.4) * 0.03, _chest.z + rz * -0.06 * s + fx * 0.2);
-  manR.pos.set(_chest.x + rx * 0.22 * s, _chest.y - 0.95 * s + Math.sin(G.time * 1.4 + 1) * 0.03, _chest.z + rz * 0.06 * s + fx * 0.2);
+  const spread = av.def.monkie ? 0.16 : 0.22;
+  manL.pos.set(_chest.x + rx * -spread * s, _chest.y - hang + Math.sin(G.time * 1.4) * 0.03, _chest.z + rz * -0.06 * s + fx * 0.12);
+  manR.pos.set(_chest.x + rx * spread * s, _chest.y - hang + Math.sin(G.time * 1.4 + 1) * 0.03, _chest.z + rz * 0.06 * s + fx * 0.12);
   hangQuat(_f.set(manL.pos.x - _chest.x, manL.pos.y - _chest.y, manL.pos.z - _chest.z), manL.quat);
   hangQuat(_f.set(manR.pos.x - _chest.x, manR.pos.y - _chest.y, manR.pos.z - _chest.z), manR.quat);
   poseAvatar(av, {
@@ -821,6 +859,7 @@ export function setPreview(id) {
   if (G.mannequin) detachAvatar(G.mannequin);
   const av = buildAvatar(id, { name: MONSTERS[id].name });
   applyCosmetic(av, profile.equipped);
+  if (av.def.monkie) applyBodyColor(av, profile.color);
   attachAvatar(av, MAPS.lobby.group);
   G.mannequin = av;
   G.previewId = id;
@@ -828,18 +867,28 @@ export function setPreview(id) {
 
 export function rebuildAvatar() {
   const id = player.monsterId;
-  if (player.avatar) detachAvatar(player.avatar);
+  if (player.avatar) {
+    unparentWorn();
+    detachAvatar(player.avatar);
+  }
   const av = buildAvatar(id, { ghosts: true });
   applyCosmetic(av, profile.equipped);
+  if (av.def.monkie) applyBodyColor(av, profile.color);
   attachAvatar(av, G.scene);
   player.avatar = av;
+  restoreWorn(av);
   player.sawOn = false;
   saw(false);
 }
 
 export function equip(id) {
-  if (!isUnlocked(id)) {
-    if (G.toast) G.toast(MONSTERS[id] ? (MONSTERS[id].name + ' — ' + (id === 'brute' ? 'enter the warehouse' : id === 'digger' ? 'enter the backrooms' : 'enter the arena')) : 'Locked');
+  if (!MONSTERS[id]) return false;
+  if (id !== 'monkie' && G.roomMode !== 'monster') {
+    if (G.toast) G.toast('Monsters are only in BE THE MONSTER. Set that mode on the computer.');
+    return false;
+  }
+  if (id !== 'monkie' && !isUnlocked(id)) {
+    if (G.toast) G.toast(MONSTERS[id].name + ' — ' + (id === 'brute' ? 'enter the warehouse' : id === 'digger' ? 'enter the backrooms' : 'enter the arena'));
     return false;
   }
   player.monsterId = id;
@@ -967,11 +1016,21 @@ function bindPointers() {
     if (e.key === 'v' || e.key === 'V') {
       profile.settings.view = profile.settings.view === 'first' ? 'third' : 'first';
     }
+    if ((e.key === 'y' || e.key === 'Y') && !e.repeat) {
+      if (G.actions.toggleOwner) G.actions.toggleOwner();
+    }
+    if (e.code === 'Space') player.rise = true;
+    if (e.key === 'Shift') player.sink = true;
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') player.rise = false;
+    if (e.key === 'Shift') player.sink = false;
   });
 }
 
 export function createPlayer() {
-  const id = isUnlocked(profile.selected) ? profile.selected : 'original';
+  const picked = profile.monsterPick && isUnlocked(profile.monsterPick) ? profile.monsterPick : 'original';
+  const id = G.roomMode === 'monster' ? picked : 'monkie';
   player = {
     pos: new T.Vector3(),
     vel: new T.Vector3(),
@@ -996,6 +1055,11 @@ export function createPlayer() {
     stickPrev: false,
     abilityPrev: false,
     secPrev: false,
+    yPrev: false,
+    fly: false,
+    noclip: false,
+    rise: false,
+    sink: false,
     metrics: null,
   };
   G.player = player;
@@ -1022,6 +1086,7 @@ export function hudBits() {
   if (id === 'brute') ability = player.slamCd > 0 ? ('SLAM ' + player.slamCd.toFixed(1)) : 'SLAM — both hands down';
   else if (id === 'chainsaw') ability = player.sawOn ? ('SAW ' + Math.max(0, player.sawLeft).toFixed(1)) : (player.cd > 0 ? ('SAW ' + player.cd.toFixed(1)) : 'SAW ready');
   else if (id === 'digger') ability = 'DIG — swing the shovel';
+  else if (id === 'monkie') ability = player.cd > 0 ? ('HOP ' + player.cd.toFixed(1)) : 'HOP ready';
   else if (player.cd > 0) ability = 'LUNGE ' + player.cd.toFixed(1);
   return { ability, speed: player.vel.length(), monster: id };
 }

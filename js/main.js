@@ -2,15 +2,19 @@ import { THREE, QUEST } from './util.js';
 import { initGeo, initTex } from './util.js';
 import { drawLogo } from './logo.js';
 import { G } from './state.js';
-import { load, save, profile, visit } from './profile.js';
+import { load, save, profile, visit, isUnlocked } from './profile.js';
+import { bootAuth, authBlocking } from './auth.js';
 import { initMapMats, buildMaps, activate, tickMaps } from './maps.js';
-import { createPlayer, simulate, resolveHands, useAbility, posePlayer, updateCamera, tickMannequin, drive, setGrip, debugDump, debugRipNpc, equip, respawn } from './player.js';
+import { createPlayer, simulate, resolveHands, useAbility, posePlayer, updateCamera, tickMannequin, drive, setGrip, debugDump, debugRipNpc, equip, respawn, playerHands } from './player.js';
 import { spawnDummies, stepNpcs, poseNpcs } from './npcs.js';
 import { stepProps } from './props.js';
 import { initFx, stepFx } from './gore.js';
 import { unlock, setVolume, updateListener, step as audioStep } from './audio.js';
 import { buildWorldUI, initDom, updateUI, setGore, toast } from './ui.js';
-import { initNet, stepNet } from './net.js';
+import { initNet, stepNet, setRoomMode } from './net.js';
+import { buildComputer, stepComputer, computerPress, computerState, submitOwnerKey } from './computer.js';
+import { buildShop, buildZoltBadge, poseBadge, stepItems, seedMinePick, buy, addZolts, spawnItem, crackOre } from './items.js';
+import { buildOwnerPanel, poseOwner, toggleOwner, ownerStatus } from './owner.js';
 
 const FAST = new URLSearchParams(location.search).has('fast');
 const HOLD = FAST ? 0.05 : 2.7;
@@ -95,6 +99,7 @@ function queueJobs() {
   jobs.push(() => createPlayer());
   jobs.push(() => spawnDummies());
   jobs.push(() => initFx());
+  jobs.push(() => { buildComputer(); buildShop(); buildZoltBadge(); seedMinePick(); buildOwnerPanel(); });
   jobs.push(() => { buildWorldUI(); initDom(); initNet(); });
   jobs.push(() => {
     setVolume(profile.settings.volume || 0.8);
@@ -148,17 +153,25 @@ function cineFrame(dt) {
 }
 
 function playFrame(dt) {
+  if (authBlocking()) {
+    updateUI(dt);
+    return;
+  }
   simulate(dt);
+  poseOwner(playerHands[1] && playerHands[1].vis);
   updateUI(dt);
   if (G.input.ability) {
     G.input.ability = false;
     useAbility();
   }
   resolveHands();
+  stepItems(dt, playerHands);
+  stepComputer(playerHands);
   stepNpcs(dt);
   stepProps(dt);
   poseNpcs(dt);
   posePlayer(dt);
+  if (G.player && G.player.avatar) poseBadge(G.player.avatar.pts.wrL);
   updateCamera();
   stepNet(dt);
   stepFx(dt);
@@ -200,6 +213,21 @@ function boot() {
   }
   load();
   setup();
+  bootAuth(FAST);
+  const signLogo = document.getElementById('signLogo');
+  if (signLogo) drawLogo(signLogo);
+  G.actions.onMode = (mode) => {
+    if (!G.player) return;
+    if (mode !== 'monster') {
+      if (G.player.monsterId !== 'monkie') equip('monkie');
+    } else if (G.player.monsterId === 'monkie') {
+      const pick = profile.monsterPick;
+      if (pick && isUnlocked(pick)) equip(pick);
+    }
+    if (G.toast) G.toast(mode === 'monster' ? 'BE THE MONSTER' : 'Everyone is a monkie');
+  };
+  G.actions.grantZolts = (n) => addZolts(n, (n > 0 ? '+' : '') + n + ' zolts');
+  G.actions.goto = (id) => activate(id);
   queueJobs();
   document.getElementById('skip').addEventListener('click', () => finishBoot());
   window.addEventListener('keydown', (e) => {
@@ -231,6 +259,16 @@ function boot() {
       G.player.vel.set(0, 0, 0);
       if (G.actions.afterTeleport) G.actions.afterTeleport();
     },
+    setMode(mode) { return setRoomMode(mode); },
+    press(id) { computerPress(id); },
+    computer: computerState,
+    ownerKey(text) { return submitOwnerKey(text); },
+    owner: ownerStatus,
+    panel() { toggleOwner(); },
+    zolts(n) { return addZolts(n); },
+    buy(id) { return buy(id); },
+    spawn(id, x, y, z) { return spawnItem(id, x, y, z, G.mapId); },
+    crack() { return crackOre(); },
   };
 }
 

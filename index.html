@@ -2,16 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>BE THE MONSTER</title>
+<title>SHUSH</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="BE THE MONSTER — a WebXR creature simulator. Move by pushing with your hands.">
+<meta name="description" content="SHUSH — a WebXR monkie. Move by pushing with your hands.">
 <link rel="stylesheet" href="css/game.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000'/%3E%3C/svg%3E">
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="boot">
-  <p id="htmlload">BE THE MONSTER</p>
+  <p id="htmlload">SHUSH</p>
   <canvas id="logoC" width="1400" height="780"></canvas>
   <div id="loadlab">LOADING <span id="pct">0</span>%</div>
   <div id="track"><div id="fill"></div></div>
@@ -23,7 +23,8 @@
 <div class="ring" id="r1"></div>
 <div id="hud">
   <div class="who">
-    <span id="who">The Original</span>
+    <span id="who">Monkie</span>
+    <span id="zolts">0 zolts</span>
     <span id="lvl">Lv 1</span>
     <div id="bar"><div id="xp"></div></div>
   </div>
@@ -43,7 +44,7 @@
 <div id="modal">
   <div class="sheet">
     <header>
-      <strong>BE THE MONSTER</strong>
+      <strong>SHUSH</strong>
       <button id="closeMenu" type="button">Close</button>
     </header>
     <h2>TRAVEL</h2>
@@ -52,6 +53,7 @@
       <button id="go-warehouse" type="button">Warehouse</button>
       <button id="go-backrooms" type="button">Backrooms</button>
       <button id="go-arena" type="button">Arena</button>
+      <button id="go-mines" type="button">Mines</button>
     </div>
     <h2>CREATURE</h2>
     <div class="row">
@@ -111,14 +113,23 @@
       <button id="logout" type="button">Sign out</button>
       <button id="wipe" type="button">Erase local profile</button>
     </div>
-    <p class="note">Your name, XP, and unlocks stay in this browser. There is no account server, so Meta sign-in is not available and VIP cannot be granted from this page. Progress is not validated online.</p>
+    <p class="note">Play on this device uses a local profile. Log in with Meta is wired as a slot and stays off until a Meta developer app, an OAuth redirect, and a token verifier exist. Zolts are saved here only. The name vxfs does not grant owner tools. VIP cannot be granted from this page.</p>
     <h2>ACHIEVEMENTS</h2>
     <p id="ach" class="note"></p>
     <h2>ARENA</h2>
     <button id="resetDummies" type="button">Reset practice creatures</button>
     <h2>CONTROLS</h2>
-    <p class="note">Move by pushing the world with your hands. There is no joystick walk. Grip grabs a finger, hand, arm, head, crate, or whole creature. Yank to tear. A hard throw bends a limb and plays a crack. Only an extreme impact knocks a creature out, and it gets back up. Nothing stays dead.</p>
+    <p class="note">Move by pushing the world with your hands. There is no joystick walk. You are a monkie unless the computer's room mode is BE THE MONSTER. Then grip can tear. A hard throw bends a limb. Only an extreme impact knocks a creature out, and it gets back up. Y opens owner tools after the device key is set on the computer.</p>
   </div>
+</div>
+<div id="signin" class="open" aria-hidden="false">
+  <canvas id="signLogo" width="900" height="420"></canvas>
+  <p class="signsub">A monkie. Move with your hands.</p>
+  <button id="metaBtn" type="button">Log in with Meta</button>
+  <p id="metaNote" class="note"></p>
+  <label>Name on this device <input id="localName" type="text" maxlength="14" value="Monkie" autocomplete="off"></label>
+  <button id="localBtn" type="button">Play on this device</button>
+  <p class="note">A web page cannot read the headset's Meta account. Automatic Meta login needs a native Quest app. This page keeps a local profile, and it will use a saved token only after a verifier exists.</p>
 </div>
 <div id="fatal"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>

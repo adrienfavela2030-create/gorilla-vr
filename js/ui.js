@@ -8,6 +8,7 @@ import { MONSTERS, restyle } from './monsters.js';
 import { goreLevel } from './gore.js';
 import { equip, setPreview, toggleGrip, grips, hudBits, useAbility, rayOf, setRays, respawn } from './player.js';
 import { createRoom, joinRoom, leaveRoom, netStatus, roomCode, inRoom } from './net.js';
+import { signOut } from './auth.js';
 import { resetDummies } from './npcs.js';
 
 const T = THREE;
@@ -50,6 +51,9 @@ function uiList() {
   const list = [];
   for (const b of map.buttons) {
     if (ancestorOn(b.group)) list.push(b.group);
+  }
+  for (const b of G.extraButtons) {
+    if (b && b.group && b.group.visible && ancestorOn(b.group)) list.push(b.group);
   }
   return list;
 }
@@ -140,8 +144,9 @@ function paintAccount() {
     profile.name + ' · device ' + profile.deviceId,
     'Level ' + level() + ' · ' + profile.xp + ' XP',
     'Rips ' + (profile.stats.rips || 0) + ' · knockouts ' + (profile.stats.kos || 0) + ' · play ' + (profile.stats.play || 0) + 's',
-    'Saved in this browser only. Nothing here is checked by a server.',
-    'Meta sign-in is not available. This host cannot run the official login.',
+    'Saved in this browser only. Zolts are not checked by a server.',
+    'Log in with Meta is a slot. No app or token verifier is configured.',
+    'The name vxfs does not unlock owner tools.',
     'VIP cannot be turned on from this page.',
     ach.length ? ('Done: ' + ach.join(' · ')) : 'No achievements yet. Explore, dig, slam, tear.',
   ]);
@@ -221,7 +226,8 @@ export function buildWorldUI() {
   addBtn(rooms, 'BACKROOMS', 0.7, -0.4, 0, () => activate('backrooms'), 1.15, 0.28);
   addBtn(rooms, 'ARENA', -0.7, -0.78, 0, () => activate('arena'), 1.15, 0.28);
   addBtn(rooms, 'LOBBY', 0.7, -0.78, 0, () => activate('lobby'), 1.15, 0.28);
-  addBtn(rooms, 'CLOSE', 0, -1.15, 0, () => showPanel(''), 0.7, 0.26);
+  addBtn(rooms, 'MINES', 0, -1.12, 0, () => activate('mines'), 1.15, 0.28);
+  addBtn(rooms, 'CLOSE', 0, -1.5, 0, () => showPanel(''), 0.7, 0.26);
   screenApi = screen(1.6, 0.7);
   screenApi.mesh.position.set(0, 1.15, 0);
   rooms.add(screenApi.mesh);
@@ -281,7 +287,7 @@ export function buildWorldUI() {
     'VR: plant your hands and push. Grip grabs. Trigger confirms plates.',
     'Primary button uses the ability. Stick turns. Stick click respawns. B opens this menu.',
     'Desktop: drag the lower sides to swing each arm. Drag the top band to look.',
-    'Grip buttons hold. F is the ability. V swaps the camera. R respawns. M opens the menu.',
+    'Grip buttons hold. F hops. V swaps the camera. R respawns. M opens the menu. Y is the owner panel.',
     'A hard throw bends a limb. Only a very hard impact knocks a creature out.',
   ]);
   cd.group.scale.set(1.2, 1.05, 1);
@@ -294,7 +300,8 @@ export function buildWorldUI() {
     'VIP is an account entitlement. This static build has no account server.',
     'There is no button that grants VIP, and none is hidden in the page.',
     'The glass room in the corner stays shut for the same reason.',
-    'Meta login is also unavailable here. Your name is local.',
+    'Log in with Meta stays off until a developer app and a verifier exist.',
+    'Your name on this device is not a Meta account.',
   ]);
   vd.group.scale.set(1.15, 1.05, 1);
   vip.add(vd.group);
@@ -404,9 +411,9 @@ export function initDom() {
     save();
     toast('Name saved on this device');
   });
-  $('logout').addEventListener('click', () => { resetName(); save(); syncForm(); toast('Signed out locally. Progress remains.'); });
+  $('logout').addEventListener('click', () => { signOut(); syncForm(); toast('Signed out on this device. Progress stays.'); });
   $('wipe').addEventListener('click', () => { wipe(); location.reload(); });
-  for (const id of ['lobby', 'warehouse', 'backrooms', 'arena']) {
+  for (const id of ['lobby', 'warehouse', 'backrooms', 'arena', 'mines']) {
     $('go-' + id).addEventListener('click', () => { activate(id); openModal(false); });
   }
   for (const id of ['original', 'brute', 'chainsaw', 'digger']) {
@@ -454,7 +461,9 @@ export function updateUI(dt) {
   setHover(api);
 
   const hud = hudBits();
-  $('who').textContent = monsterLabel(G.player ? G.player.monsterId : 'original');
+  $('who').textContent = monsterLabel(G.player ? G.player.monsterId : 'monkie');
+  const z = $('zolts');
+  if (z) z.textContent = (profile.zolts || 0) + ' zolts';
   $('lvl').textContent = 'Lv ' + level();
   $('xp').style.width = (xpInto() / 80 * 100) + '%';
   $('ability').textContent = hud.ability || 'Ability';
@@ -463,7 +472,7 @@ export function updateUI(dt) {
   $('gripR').classList.toggle('on', g[1]);
   $('hint').textContent = G.xr
     ? 'Push with your hands. Grip grabs. Primary uses the ability. Stick turns.'
-    : 'Drag the sides to swing your arms. Top band looks. Grip holds. F uses the ability.';
+    : 'Drag the sides to swing your arms. Top band looks. Grip holds. The computer is ShushOS.';
   const vig = $('vig');
   vig.style.opacity = String(G.vignette || 0);
   if (G.goreFlash > 0.02) vig.style.background = 'radial-gradient(circle at 50% 45%, transparent 30%, rgba(90,10,14,.45) 100%)';
