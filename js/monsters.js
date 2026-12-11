@@ -5,34 +5,34 @@ const T = THREE;
 export const MONSTERS = {
   original: {
     id: 'original', name: 'The Original', ability: 'lunge',
-    blurb: 'Lean starter. Balanced reach and a short lunge.',
-    skin: 0x4c564f, skinDark: 0x333a36, belly: 0x6d5e54, claw: 0xd7d0c2,
-    scale: 1, bulk: 1, gut: 1, handScale: 1.05,
-    upper: 0.32, fore: 0.28, upperR: 0.078, foreR: 0.058,
+    blurb: 'Black, legless, long arms. A short lunge.',
+    skin: 0x141618, skinDark: 0x0c0e10, belly: 0x1a1c1e, face: 0xd8d2c6, claw: 0xcfc8bc,
+    scale: 1, bulk: 1, gut: 1, handScale: 1.02,
+    upper: 0.58, fore: 0.54, upperR: 0.05, foreR: 0.038,
     move: { mult: 1.24, maxSpeed: 7, vlim: 0.2, unstick: 0.48, handR: 0.055, body: 1 },
   },
   brute: {
     id: 'brute', name: 'The Brute', ability: 'slam',
-    blurb: 'Broader and heavier, still smooth. Shoves hard. Slam both hands down.',
-    skin: 0x3e4936, skinDark: 0x2a3324, belly: 0x514838, claw: 0x6a6258,
-    scale: 1.12, bulk: 1.3, gut: 1.48, handScale: 1.2,
-    upper: 0.34, fore: 0.3, upperR: 0.098, foreR: 0.075,
+    blurb: 'Same legless body, broader and heavier. Slam both hands down.',
+    skin: 0x2c3824, skinDark: 0x1c2618, belly: 0x3a4630, face: 0x9aa47a, claw: 0x6a6258,
+    scale: 1.08, bulk: 1.28, gut: 1.35, handScale: 1.18,
+    upper: 0.6, fore: 0.52, upperR: 0.062, foreR: 0.046,
     move: { mult: 1.58, maxSpeed: 5.2, vlim: 0.16, unstick: 0.52, handR: 0.068, body: 1.18 },
   },
   chainsaw: {
     id: 'chainsaw', name: 'Chainsaw Head', ability: 'saw', saw: true,
     blurb: 'A saw for a head. Spin it up, then grab or press the blade in.',
-    skin: 0x3a3e44, skinDark: 0x23262b, belly: 0x4a403c, claw: 0x9aa0a6,
-    scale: 1.02, bulk: 1.05, gut: 1.05, handScale: 1.02,
-    upper: 0.33, fore: 0.29, upperR: 0.08, foreR: 0.06,
+    skin: 0x1a1d22, skinDark: 0x101216, belly: 0x24282e, face: 0x8a9098, claw: 0x9aa0a6,
+    scale: 1.02, bulk: 1.04, gut: 1.02, handScale: 1.02,
+    upper: 0.57, fore: 0.52, upperR: 0.042, foreR: 0.032,
     move: { mult: 1.12, maxSpeed: 6.4, vlim: 0.2, unstick: 0.48, handR: 0.056, body: 1.02 },
   },
   digger: {
     id: 'digger', name: 'The Digger', ability: 'dig', shovel: true,
     blurb: 'Carries a shovel. Swing it in soft ground to dig.',
-    skin: 0x5a4636, skinDark: 0x3a2e24, belly: 0x6a5340, claw: 0xc8b090,
-    scale: 0.98, bulk: 1.08, gut: 1.12, handScale: 1.05,
-    upper: 0.31, fore: 0.27, upperR: 0.08, foreR: 0.06,
+    skin: 0x3a2c22, skinDark: 0x241910, belly: 0x4a382c, face: 0xc4b498, claw: 0xc8b090,
+    scale: 0.98, bulk: 1.06, gut: 1.1, handScale: 1.06,
+    upper: 0.55, fore: 0.5, upperR: 0.044, foreR: 0.034,
     move: { mult: 1.08, maxSpeed: 6.2, vlim: 0.2, unstick: 0.46, handR: 0.058, body: 1 },
   },
 };
@@ -213,32 +213,22 @@ function buildArm(av, side) {
   return { group: g, upper, fore, elbow, hand, wristStub, bruise, side };
 }
 
-function buildLeg(av) {
-  const g = new T.Group();
-  const thigh = new T.Mesh(GEO.limb, av.mats.skin);
-  const shin = new T.Mesh(GEO.limb, av.mats.skinD);
-  const knee = new T.Mesh(GEO.ico0, av.mats.skin);
-  const foot = new T.Mesh(GEO.box, av.mats.skinD);
-  thigh.castShadow = shin.castShadow = foot.castShadow = true;
-  g.add(thigh, shin, knee, foot);
-  return { group: g, thigh, shin, knee, foot };
-}
-
 function buildFleshHead(av) {
   const s = av.s;
-  addBlob(av.head, av.mats.skin, 0.125 * s, 0.14 * s, 0.125 * s, 0, 0.02 * s, 0);
-  addBlob(av.head, av.mats.skinD, 0.065 * s, 0.04 * s, 0.055 * s, 0, -0.035 * s, 0.06 * s);
-  addBlob(av.head, av.mats.skinD, 0.085 * s, 0.018 * s, 0.035 * s, 0, 0.07 * s, 0.06 * s);
-  const eyeW = lambertU(0xf4f1ea);
-  const eyeB = lambertU(0x121212);
+  const face = av.mats.face;
+  addBlob(av.head, av.mats.skin, 0.13 * s, 0.125 * s, 0.12 * s, 0, 0.02 * s, 0);
+  addBlob(av.head, face, 0.09 * s, 0.085 * s, 0.045 * s, 0, -0.01 * s, 0.085 * s);
+  addBlob(av.head, av.mats.skinD, 0.095 * s, 0.02 * s, 0.03 * s, 0, 0.055 * s, 0.07 * s);
+  const eyeW = lambertU(0xf7f4ee);
+  const eyeB = lambertU(0x14120f);
   for (const sx of [-1, 1]) {
-    addBlob(av.head, eyeW, 0.018 * s, 0.016 * s, 0.014 * s, sx * 0.038 * s, 0.03 * s, 0.085 * s);
-    addBlob(av.head, eyeB, 0.009 * s, 0.009 * s, 0.008 * s, sx * 0.038 * s, 0.03 * s, 0.096 * s);
-    addBlob(av.head, av.mats.skin, 0.028 * s, 0.04 * s, 0.018 * s, sx * 0.105 * s, 0.01 * s, 0);
+    addBlob(av.head, eyeW, 0.016 * s, 0.014 * s, 0.012 * s, sx * 0.032 * s, 0.012 * s, 0.12 * s);
+    addBlob(av.head, eyeB, 0.008 * s, 0.008 * s, 0.007 * s, sx * 0.032 * s, 0.012 * s, 0.13 * s);
+    addBlob(av.head, av.mats.skin, 0.022 * s, 0.028 * s, 0.012 * s, sx * 0.105 * s, 0.02 * s, 0);
   }
-  const mouth = new T.Mesh(GEO.box, lambertU(0x1a1212));
-  mouth.scale.set(0.045 * s, 0.008 * s, 0.016 * s);
-  mouth.position.set(0, -0.045 * s, 0.095 * s);
+  const mouth = new T.Mesh(GEO.box, lambertU(0x2a1816));
+  mouth.scale.set(0.04 * s, 0.006 * s, 0.012 * s);
+  mouth.position.set(0, -0.045 * s, 0.12 * s);
   av.head.add(mouth);
   av.headFlesh = true;
 }
@@ -324,15 +314,15 @@ export function buildAvatar(id, opts) {
   av.mats.skin = lambertU(def.skin);
   av.mats.skinD = lambertU(def.skinDark);
   av.mats.belly = lambertU(def.belly);
+  av.mats.face = lambertU(def.face || def.belly);
   av.mats.claw = lambertU(def.claw);
   const bulk = def.bulk || 1;
-  addBlob(av.pivot, av.mats.skin, 0.19 * s * bulk, 0.2 * s, 0.125 * s, 0, 0.02 * s, 0);
-  addBlob(av.pivot, av.mats.belly, 0.16 * s * (def.gut || 1), 0.15 * s, 0.115 * s, 0, -0.18 * s, 0.02 * s);
-  addBlob(av.pivot, av.mats.skinD, 0.17 * s * bulk, 0.12 * s, 0.11 * s, 0, -0.36 * s, -0.01 * s);
-  addBlob(av.pivot, av.mats.skin, 0.06 * s, 0.06 * s, 0.06 * s, 0.17 * s * bulk, 0.08 * s, 0);
-  addBlob(av.pivot, av.mats.skin, 0.06 * s, 0.06 * s, 0.06 * s, -0.17 * s * bulk, 0.08 * s, 0);
-  addBlob(av.pivot, av.mats.skinD, 0.048 * s, 0.07 * s, 0.048 * s, 0, 0.2 * s, 0.01 * s);
-  av.head.position.set(0, 0.34 * s, 0.02 * s);
+  // Compact torso under the head. No hips and no legs.
+  addBlob(av.pivot, av.mats.skin, 0.22 * s * bulk, 0.16 * s, 0.14 * s, 0, 0.0, 0.02 * s);
+  addBlob(av.pivot, av.mats.belly, 0.18 * s * (def.gut || 1), 0.12 * s, 0.12 * s, 0, -0.14 * s, 0.03 * s);
+  addBlob(av.pivot, av.mats.skin, 0.07 * s, 0.06 * s, 0.07 * s, 0.2 * s * bulk, 0.04 * s, 0);
+  addBlob(av.pivot, av.mats.skin, 0.07 * s, 0.06 * s, 0.07 * s, -0.2 * s * bulk, 0.04 * s, 0);
+  av.head.position.set(0, 0.22 * s, 0.03 * s);
   av.pivot.add(av.head);
   if (def.saw) buildSawHead(av);
   else buildFleshHead(av);
@@ -358,7 +348,6 @@ export function buildAvatar(id, opts) {
     av['armor' + name] = plate;
   }
   av.arm = { L: buildArm(av, -1), R: buildArm(av, 1) };
-  av.leg = { L: buildLeg(av), R: buildLeg(av) };
   if (o.ghosts) {
     const gm = lambertU(0x9a9a9a);
     gm.transparent = true;
@@ -390,14 +379,12 @@ export function attachAvatar(av, parent) {
   parent.add(av.body);
   parent.add(av.arm.L.group);
   parent.add(av.arm.R.group);
-  parent.add(av.leg.L.group);
-  parent.add(av.leg.R.group);
   if (av.ghostL) parent.add(av.ghostL);
   if (av.ghostR) parent.add(av.ghostR);
 }
 
 export function detachAvatar(av) {
-  const groups = [av.body, av.arm.L.group, av.arm.R.group, av.leg.L.group, av.leg.R.group, av.ghostL, av.ghostR];
+  const groups = [av.body, av.arm.L.group, av.arm.R.group, av.ghostL, av.ghostR];
   for (const g of groups) if (g && g.parent) g.parent.remove(g);
 }
 
@@ -407,6 +394,7 @@ export function applyCosmetic(av, cos) {
   av.mats.skin.color.copy(srgb(pal ? pal.skin : base.skin));
   av.mats.skinD.color.copy(srgb(pal ? pal.skinDark : base.skinDark));
   av.mats.belly.color.copy(srgb(pal ? pal.belly : base.belly));
+  if (av.mats.face) av.mats.face.color.copy(srgb(pal ? pal.belly : (base.face || base.belly)));
   av.mats.claw.color.copy(srgb(cos && cos.claws === 'iron' ? 0x8b939a : (pal ? pal.claw : base.claw)));
   const armor = !!(cos && cos.armor);
   if (av.armorL) av.armorL.visible = armor;
@@ -465,8 +453,6 @@ function showTree(av, on) {
   av.body.visible = on;
   av.arm.L.group.visible = on;
   av.arm.R.group.visible = on;
-  av.leg.L.group.visible = on;
-  av.leg.R.group.visible = on;
   if (!on && av.ghostL) { av.ghostL.visible = false; av.ghostR.visible = false; }
 }
 
@@ -500,7 +486,7 @@ export function poseAvatar(av, spec) {
     const arm = av.arm[sideName];
     const handSpec = sideName === 'L' ? spec.handL : spec.handR;
     const sh = av.pts['sh' + sideName];
-    sh.set(side * 0.18 * s * bulk, 0.08 * s, 0);
+    sh.set(side * 0.22 * s * bulk, 0.05 * s, 0);
     av.pivot.localToWorld(sh);
     const L1 = av.def.upper * s;
     const L2 = av.def.fore * s;
@@ -558,28 +544,6 @@ export function poseAvatar(av, spec) {
       av.pts['wr' + sideName].copy(wrist);
       av.pts['fa' + sideName].copy(elbow).lerp(wrist, 0.55);
     }
-  }
-  // legs
-  for (const sideName of ['L', 'R']) {
-    const side = sideName === 'L' ? -1 : 1;
-    const leg = av.leg[sideName];
-    const hip = av.v.hip.set(side * 0.09 * s, -0.38 * s, 0);
-    av.pivot.localToWorld(hip);
-    const foot = av.v.foot;
-    const gy = spec.groundY || 0;
-    if (slump > 0.4) foot.set(hip.x + side * 0.18, gy + 0.02, hip.z + 0.05);
-    else if (spec.grounded === false) foot.set(hip.x, hip.y - 0.5 * s, hip.z + 0.12);
-    else foot.set(hip.x + side * 0.03, gy + 0.02, hip.z + 0.04 + Math.sin((spec.time || 0) * 2 + side) * 0.02);
-    const pole = av.v.pole.set(side * 0.15, 0.15, 1).applyAxisAngle(UP, spec.yaw || 0);
-    const knee = av.v.knee;
-    ik(hip, foot, 0.34 * s, 0.32 * s, pole, knee);
-    span(leg.thigh, hip, knee, 0.09 * s * (av.def.bulk || 1));
-    span(leg.shin, knee, foot, 0.068 * s);
-    leg.knee.position.copy(knee);
-    leg.knee.scale.setScalar(0.05 * s);
-    leg.foot.position.copy(foot);
-    leg.foot.scale.set(0.07 * s, 0.035 * s, 0.14 * s);
-    leg.foot.rotation.set(0, spec.yaw || 0, 0);
   }
   av.pts.chest.copy(av.body.position);
   av.pts.torso.copy(av.body.position);

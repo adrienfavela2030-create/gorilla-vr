@@ -329,7 +329,7 @@ function poseRemotes() {
       setHand(r.handL, s.hl);
       setHand(r.handR, s.hr);
     }
-    _chest.set(r.pos.x, r.pos.y + 1.02 * r.avatar.s, r.pos.z);
+    _chest.set(r.pos.x, r.pos.y + 1.28 * r.avatar.s, r.pos.z);
     poseAvatar(r.avatar, {
       chest: _chest,
       yaw: r.yaw,

@@ -17,14 +17,22 @@ export function lambert(hex) {
   const key = 'l' + hex;
   let m = cache.get(key);
   if (!m) {
-    m = new T.MeshLambertMaterial({ color: srgb(hex) });
+    m = new T.MeshStandardMaterial({ color: srgb(hex), roughness: 0.84, metalness: 0.02 });
     cache.set(key, m);
   }
   return m;
 }
 
 export function lambertU(hex) {
-  return new T.MeshLambertMaterial({ color: srgb(hex) });
+  return new T.MeshStandardMaterial({ color: srgb(hex), roughness: 0.8, metalness: 0.0 });
+}
+
+export function metalMat(hex, rough) {
+  return new T.MeshStandardMaterial({
+    color: srgb(hex),
+    roughness: rough == null ? 0.42 : rough,
+    metalness: 0.78,
+  });
 }
 
 export function basic(hex, opts) {
@@ -59,17 +67,55 @@ export function canvasTex(w, h, draw, rep) {
   };
 }
 
-export function tiled(src, rx, ry) {
+export function tiled(src, rx, ry, asColor) {
   const t = src.tex.clone();
-  t.encoding = T.sRGBEncoding;
+  if (asColor !== false) t.encoding = T.sRGBEncoding;
   t.wrapS = t.wrapT = T.RepeatWrapping;
   t.repeat.set(rx, ry);
   t.needsUpdate = true;
   return t;
 }
 
-export function matMap(tex, tint) {
-  return new T.MeshLambertMaterial({ color: srgb(tint == null ? 0xffffff : tint), map: tex });
+export function matMap(tex, tint, normal, rough) {
+  const m = new T.MeshStandardMaterial({
+    color: srgb(tint == null ? 0xffffff : tint),
+    map: tex,
+    normalMap: normal || null,
+    roughness: rough == null ? 0.9 : rough,
+    metalness: 0.02,
+  });
+  return m;
+}
+
+function heightToNormal(src, strength) {
+  const w = src.width;
+  const h = src.height;
+  const img = src.getContext('2d').getImageData(0, 0, w, h).data;
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) lum[i] = img[i * 4] * 0.3 + img[i * 4 + 1] * 0.5 + img[i * 4 + 2] * 0.2;
+  const out = document.createElement('canvas');
+  out.width = w;
+  out.height = h;
+  const od = out.getContext('2d').createImageData(w, h);
+  const at = (x, y) => lum[((y + h) % h) * w + ((x + w) % w)];
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const nx = (at(x - 1, y) - at(x + 1, y)) * strength;
+      const ny = (at(x, y - 1) - at(x, y + 1)) * strength;
+      const nz = 255;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      const i = (y * w + x) * 4;
+      od.data[i] = (nx / len) * 127 + 128;
+      od.data[i + 1] = (ny / len) * 127 + 128;
+      od.data[i + 2] = (nz / len) * 127 + 128;
+      od.data[i + 3] = 255;
+    }
+  }
+  out.getContext('2d').putImageData(od, 0, 0);
+  const tex = new T.CanvasTexture(out);
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 function facet(geo) {
@@ -110,61 +156,95 @@ export function initGeo() {
 }
 
 export const TEX = {};
+function speckle(g, w, h, n, alpha, size) {
+  for (let i = 0; i < n; i++) {
+    const v = 40 + Math.random() * 180;
+    g.fillStyle = 'rgba(' + (v | 0) + ',' + (v | 0) + ',' + (v | 0) + ',' + alpha + ')';
+    const s = 1 + Math.random() * size;
+    g.fillRect(Math.random() * w, Math.random() * h, s, s);
+  }
+}
+
+function stain(g, color, n, w, h) {
+  g.fillStyle = color;
+  for (let i = 0; i < n; i++) {
+    g.beginPath();
+    g.ellipse(Math.random() * w, Math.random() * h, 8 + Math.random() * 48, 4 + Math.random() * 18, Math.random() * 3, 0, 6.3);
+    g.fill();
+  }
+}
+
 export function initTex() {
-  TEX.concrete = canvasTex(256, 256, (g) => {
-    g.fillStyle = '#8b8f93';
-    g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 1600; i++) {
-      const v = 70 + Math.random() * 70;
-      g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v - 4) + ',' + (0.05 + Math.random() * 0.09) + ')';
-      const s = 1 + Math.random() * 3;
-      g.fillRect(Math.random() * 256, Math.random() * 256, s, s);
+  TEX.concrete = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#7c8186';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 28; i++) {
+      const v = 90 + Math.random() * 40;
+      g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 2) + ',0.08)';
+      g.fillRect(Math.random() * w, Math.random() * h, 40 + Math.random() * 120, 30 + Math.random() * 80);
     }
-    g.fillStyle = 'rgba(30,30,30,0.07)';
-    for (let i = 0; i < 7; i++) {
+    speckle(g, w, h, 5000, 0.09, 2.4);
+    stain(g, 'rgba(35,32,30,0.16)', 14, w, h);
+    stain(g, 'rgba(90,70,55,0.1)', 8, w, h);
+    g.strokeStyle = 'rgba(40,40,42,0.18)';
+    g.lineWidth = 1;
+    for (let i = 0; i < 6; i++) {
       g.beginPath();
-      g.ellipse(40 + Math.random() * 180, 40 + Math.random() * 180, 18 + Math.random() * 36, 8 + Math.random() * 14, Math.random() * 3, 0, 6.3);
-      g.fill();
+      g.moveTo(Math.random() * w, Math.random() * h);
+      g.lineTo(Math.random() * w, Math.random() * h);
+      g.stroke();
     }
   });
-  TEX.tile = canvasTex(256, 256, (g) => {
-    g.fillStyle = '#6f747a';
-    g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = 'rgba(20,22,26,0.35)';
-    g.lineWidth = 4;
-    for (let i = 0; i < 4; i++) {
-      for (let j = 0; j < 4; j++) {
-        g.strokeRect(i * 64 + 2, j * 64 + 2, 60, 60);
-        if ((i + j) % 2 === 0) {
-          g.fillStyle = 'rgba(255,255,255,0.03)';
-          g.fillRect(i * 64 + 4, j * 64 + 4, 56, 56);
+  TEX.concreteN = { tex: heightToNormal(TEX.concrete.canvas, 1.6) };
+  TEX.tile = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#5e656d';
+    g.fillRect(0, 0, w, h);
+    const n = 8;
+    const s = w / n;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        const shade = 96 + ((i * 3 + j * 5) % 7) * 4;
+        g.fillStyle = 'rgb(' + shade + ',' + (shade + 2) + ',' + (shade + 6) + ')';
+        g.fillRect(i * s + 2, j * s + 2, s - 3, s - 3);
+        if ((i + j) % 5 === 0) {
+          g.fillStyle = 'rgba(20,18,16,0.18)';
+          g.beginPath();
+          g.ellipse(i * s + s * 0.5, j * s + s * 0.55, s * 0.22, s * 0.1, 0.4, 0, 6.3);
+          g.fill();
         }
       }
     }
+    speckle(g, w, h, 2000, 0.06, 1.5);
   });
-  TEX.yellow = canvasTex(256, 256, (g) => {
-    g.fillStyle = '#c6b15a';
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#b19745';
-    g.fillRect(0, 168, 256, 10);
-    for (let i = 0; i < 900; i++) {
-      const v = 150 + Math.random() * 40;
-      g.fillStyle = 'rgba(' + (v - 10) + ',' + (v - 20) + ',80,' + (0.04 + Math.random() * 0.06) + ')';
-      g.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  TEX.tileN = { tex: heightToNormal(TEX.tile.canvas, 2.2) };
+  TEX.yellow = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#cbb56a';
+    g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) {
+      const v = 180 + Math.random() * 30;
+      g.fillStyle = 'rgba(' + (v | 0) + ',' + ((v - 18) | 0) + ',70,0.05)';
+      g.fillRect(0, y, w, 2);
     }
+    g.fillStyle = '#a89048';
+    g.fillRect(0, h * 0.72, w, 8);
+    speckle(g, w, h, 3500, 0.07, 2);
+    stain(g, 'rgba(90,70,30,0.14)', 10, w, h);
+    stain(g, 'rgba(40,30,10,0.1)', 6, w, h);
   });
-  TEX.carpet = canvasTex(256, 256, (g) => {
-    g.fillStyle = '#d2c07a';
-    g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2000; i++) {
-      g.fillStyle = 'rgba(90,70,30,' + (0.03 + Math.random() * 0.05) + ')';
-      g.fillRect(Math.random() * 256, Math.random() * 256, 1, 2);
+  TEX.yellowN = { tex: heightToNormal(TEX.yellow.canvas, 1.1) };
+  TEX.carpet = canvasTex(512, 512, (g, w, h) => {
+    g.fillStyle = '#d4c17a';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 8000; i++) {
+      const v = 150 + Math.random() * 50;
+      g.fillStyle = 'rgba(' + ((v - 20) | 0) + ',' + ((v - 40) | 0) + ',40,' + (0.05 + Math.random() * 0.08) + ')';
+      g.fillRect(Math.random() * w, Math.random() * h, 1, 3 + Math.random() * 4);
     }
-    g.fillStyle = 'rgba(80,60,20,0.08)';
-    g.beginPath();
-    g.ellipse(180, 200, 40, 18, 0.4, 0, 6.3);
-    g.fill();
+    stain(g, 'rgba(80,60,20,0.16)', 7, w, h);
+    g.fillStyle = 'rgba(60,45,15,0.12)';
+    g.fillRect(0, h * 0.15, w, 18);
   });
+  TEX.carpetN = { tex: heightToNormal(TEX.carpet.canvas, 0.8) };
   TEX.rug = canvasTex(512, 512, (g) => {
     g.fillStyle = '#8d2a2c';
     g.fillRect(0, 0, 512, 512);

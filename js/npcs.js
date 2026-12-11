@@ -75,7 +75,7 @@ export function resetDummies() {
 }
 
 function chestOf(n, out) {
-  const stand = 1.02 * n.avatar.s;
+  const stand = 1.28 * n.avatar.s;
   const y = n.pos.y + stand * (1 - n.slump) + 0.34 * n.slump;
   return out.set(n.pos.x, y, n.pos.z);
 }
@@ -91,9 +91,9 @@ function fillHands(n) {
     const h = sideName === 'L' ? n.handL : n.handR;
     const pull = n.pull && n.pull.side === sideName ? n.pull : null;
     h.pos.set(
-      _chest.x + rx * side * 0.28 * s,
-      _chest.y - 0.48 * s,
-      _chest.z + rz * side * 0.28 * s + fx * 0.12 * s
+      _chest.x + rx * side * 0.2 * s,
+      _chest.y - 0.95 * s,
+      _chest.z + rz * side * 0.06 * s + fx * 0.22 * s
     );
     if (n.slump > 0.45) {
       h.pos.y = n.pos.y + 0.08;

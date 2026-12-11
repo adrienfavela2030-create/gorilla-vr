@@ -1,4 +1,4 @@
-import { THREE, GEO, lambert, lambertU, matMap, tiled, TEX, basic, srgb, UP } from './util.js';
+import { THREE, GEO, lambert, lambertU, metalMat, matMap, tiled, TEX, basic, srgb, UP } from './util.js';
 import { boxCol, cylCol } from './collision.js';
 import { makeProp } from './props.js';
 import { button, board } from './widgets.js';
@@ -11,17 +11,18 @@ const T = THREE;
 export const MAPS = {};
 let MAT = {};
 let TUBE = null;
+let HALO = null;
 let GLASS = null;
 
 export function initMapMats() {
-  MAT.concrete = matMap(tiled(TEX.concrete, 3, 3));
-  MAT.floor = matMap(tiled(TEX.concrete, 6, 5), 0xb0b3b6);
-  MAT.tile = matMap(tiled(TEX.tile, 8, 6));
-  MAT.yellow = matMap(tiled(TEX.yellow, 2, 2));
-  MAT.carpet = matMap(tiled(TEX.carpet, 6, 6));
-  MAT.rug = matMap(TEX.rug.tex);
-  MAT.metal = lambert(0x4d565f);
-  MAT.metalD = lambert(0x2e353c);
+  MAT.concrete = matMap(tiled(TEX.concrete, 4, 3), 0xffffff, tiled(TEX.concreteN, 4, 3, false), 0.93);
+  MAT.floor = matMap(tiled(TEX.concrete, 8, 6), 0xc4c7cb, tiled(TEX.concreteN, 8, 6, false), 0.9);
+  MAT.tile = matMap(tiled(TEX.tile, 7, 6), 0xffffff, tiled(TEX.tileN, 7, 6, false), 0.7);
+  MAT.yellow = matMap(tiled(TEX.yellow, 3, 2), 0xffffff, tiled(TEX.yellowN, 3, 2, false), 0.92);
+  MAT.carpet = matMap(tiled(TEX.carpet, 6, 6), 0xffffff, tiled(TEX.carpetN, 6, 6, false), 0.97);
+  MAT.rug = matMap(TEX.rug.tex, 0xffffff, null, 0.94);
+  MAT.metal = metalMat(0x8d969f, 0.36);
+  MAT.metalD = metalMat(0x3a444c, 0.52);
   MAT.wood = lambert(0x7a5532);
   MAT.card = lambert(0xb08960);
   MAT.card2 = lambert(0x8d6844);
@@ -29,7 +30,14 @@ export function initMapMats() {
   MAT.hazard = lambert(0xc6a43a);
   MAT.red = lambert(0x6e2428);
   MAT.crate = lambert(0x6e4c2e);
-  TUBE = new T.MeshBasicMaterial({ color: srgb(0xf5f7ff) });
+  TUBE = new T.MeshBasicMaterial({ color: srgb(0xf4f7ff) });
+  HALO = new T.MeshBasicMaterial({
+    color: srgb(0xd5e6ff),
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
   GLASS = new T.MeshBasicMaterial({ color: srgb(0x9eb4c4), transparent: true, opacity: 0.16, depthWrite: false });
 }
 
@@ -66,17 +74,23 @@ function cyl(group, cols, x, z, r, y0, y1, mat, phys) {
 
 function tube(group, x, y, z, len, axis) {
   const m = new T.Mesh(GEO.box, TUBE);
-  if (axis === 'x') m.scale.set(len, 0.05, 0.1);
-  else m.scale.set(0.1, 0.05, len);
+  if (axis === 'x') m.scale.set(len, 0.04, 0.14);
+  else m.scale.set(0.14, 0.04, len);
   m.position.set(x, y, z);
   group.add(m);
+  const halo = new T.Mesh(GEO.plane, HALO);
+  halo.position.set(x, y - 0.05, z);
+  halo.rotation.x = Math.PI / 2;
+  if (axis === 'x') halo.scale.set(len * 1.7, 0.7, 1);
+  else halo.scale.set(0.7, len * 1.7, 1);
+  group.add(halo);
   return m;
 }
 
 function sunLight(group) {
-  const l = new T.DirectionalLight(srgb(0xfff4e6), 0.72);
-  l.castShadow = true;
-  l.shadow.mapSize.set(1024, 1024);
+  const l = new T.DirectionalLight(srgb(0xfff4e6), 0.18);
+  l.castShadow = false;
+  l.shadow.mapSize.set(512, 512);
   l.shadow.bias = -0.00055;
   const sc = l.shadow.camera;
   sc.left = sc.bottom = -12;
@@ -174,7 +188,7 @@ function buildLobby() {
   const map = {
     id: 'lobby', label: 'Main facility', group, colliders: cols, props, buttons, zones: [],
     spawn: { x: 0, y: 0, z: 2.5, yaw: Math.PI },
-    fog: 0x8e9296, near: 16, far: 42, digs: [],
+    fog: 0x5a6066, near: 8, far: 30, digs: [],
   };
   box(group, cols, 0, -0.5, 0, 24, 1, 18, MAT.floor, { phys: 'concrete' });
   roomWalls(group, cols, -11, 11, -8, 8, 4.7, MAT.concrete, {
@@ -245,7 +259,7 @@ function buildLobby() {
   secret.group.rotation.y = Math.PI / 2;
   group.add(secret.group);
   // warm lamp
-  const lamp = new T.PointLight(srgb(0xffb15e), 0.9, 10, 2);
+  const lamp = new T.PointLight(srgb(0xffb15e), 2.6, 11, 2);
   lamp.position.set(7.2, 2.4, -3.2);
   group.add(lamp);
   cyl(group, cols, 7.6, -3.4, 0.08, 0, 1.5, MAT.metalD, 'metal');
@@ -304,7 +318,7 @@ function buildLobby() {
   box(group, cols, -10.82, 1.35, 0, 0.12, 2.7, 0.12, MAT.metal, { col: false });
   box(group, cols, 10.82, 1.35, 0, 0.12, 2.7, 0.12, MAT.hazard, { col: false });
   // red leak at arena door
-  const red = new T.PointLight(srgb(0xff2a2a), 0.45, 8, 2);
+  const red = new T.PointLight(srgb(0xff2a2a), 1.1, 9, 2);
   red.position.set(0, 2.2, 7.2);
   group.add(red);
   tube(group, -3, 4.35, 0, 2.2, 'x');
@@ -328,7 +342,7 @@ function buildWarehouse() {
   const map = {
     id: 'warehouse', label: 'Warehouse', group, colliders: cols, props, buttons: [], zones: [],
     spawn: { x: 0, y: 0, z: 9, yaw: Math.PI },
-    fog: 0x6a7078, near: 14, far: 46, digs: [],
+    fog: 0x343b46, near: 6, far: 34, digs: [],
   };
   box(group, cols, 0, -0.5, 0, 36, 1, 30, MAT.tile, { phys: 'tile' });
   roomWalls(group, cols, -17, 17, -14, 14, 7.2, MAT.concrete, {
@@ -405,10 +419,10 @@ function buildWarehouse() {
   box(group, cols, 6, 3.15, 7.5, 4.2, 0.08, 0.08, MAT.metal, { phys: 'metal' });
   // lights
   for (let z = -10; z <= 10; z += 5) tube(group, 0, 6.7, z, 6, 'x');
-  const cool = new T.PointLight(srgb(0xd5e4ff), 0.7, 18, 2);
+  const cool = new T.PointLight(srgb(0xd5e4ff), 1.8, 16, 2);
   cool.position.set(0, 6.2, 0);
   group.add(cool);
-  const cool2 = new T.PointLight(srgb(0xd5e4ff), 0.45, 16, 2);
+  const cool2 = new T.PointLight(srgb(0xd5e4ff), 1.15, 14, 2);
   cool2.position.set(0, 6.2, 8);
   group.add(cool2);
   // dig patch
@@ -447,7 +461,7 @@ function buildBackrooms() {
   const map = {
     id: 'backrooms', label: 'Backrooms', group, colliders: cols, props: [], buttons: [], zones: [],
     spawn: { x: -11.2, y: 0, z: -4, yaw: Math.PI / 2 },
-    fog: 0xc6b15a, near: 7, far: 22, digs: [],
+    fog: 0xb89a52, near: 4, far: 16, digs: [],
   };
   box(group, cols, 0, -0.5, 0, 36, 1, 36, MAT.carpet, { phys: 'carpet' });
   box(group, cols, 0, 3.25, 0, 34, 0.2, 34, MAT.yellow, { shadow: false, phys: 'yellow' });
@@ -503,9 +517,14 @@ function buildBackrooms() {
       if (i === 0 && j === 3) continue;
       const c = cellCenter(i, j);
       const m = new T.Mesh(GEO.box, TUBE);
-      m.scale.set(1.4, 0.05, 2.4);
-      m.position.set(c.x, 3.02, c.z);
+      m.scale.set(1.4, 0.04, 2.2);
+      m.position.set(c.x, 3.05, c.z);
       group.add(m);
+      const halo = new T.Mesh(GEO.plane, HALO);
+      halo.rotation.x = Math.PI / 2;
+      halo.scale.set(2.4, 3.4, 1);
+      halo.position.set(c.x, 2.92, c.z);
+      group.add(halo);
       if (i === flicker.i && j === flicker.j) flickerMesh = m;
       panels.push(m);
     }
@@ -526,7 +545,7 @@ function buildBackrooms() {
   tvBody.scale.set(0.7, 0.55, 0.35);
   tvBody.position.set(tvC.x, 0.85, tvC.z);
   group.add(tvBody);
-  const lamp = new T.PointLight(srgb(0xffc98a), 0.35, 6, 2);
+  const lamp = new T.PointLight(srgb(0xffc98a), 1.3, 7, 2);
   lamp.position.set(tvC.x + 1.2, 0.9, tvC.z);
   group.add(lamp);
   cyl(group, cols, tvC.x + 1.2, tvC.z, 0.06, 0, 0.7, MAT.wood, 'wood');
@@ -558,7 +577,7 @@ function buildBackrooms() {
   sp.position.set(sc.x, 0.03, sc.z);
   sp.scale.set(2.2, 1.4, 1);
   group.add(sp);
-  const hum = new T.PointLight(srgb(0xfff2c4), 0.55, 14, 2);
+  const hum = new T.PointLight(srgb(0xfff2c4), 1.35, 12, 2);
   hum.position.set(0, 2.8, 0);
   group.add(hum);
   map.flicker = flickerMesh;
@@ -575,7 +594,7 @@ function buildBackrooms() {
   travel(map, 'LOBBY', -15.2, 1.3, -4, Math.PI / 2, 'lobby');
   zone(map, -17, -15.1, -5.2, -2.8, 'lobby');
   map.sun = sunLight(group);
-  map.sun.intensity = 0.35;
+  map.sun.intensity = 0.08;
   return map;
 }
 
@@ -586,7 +605,7 @@ function buildArena() {
   const map = {
     id: 'arena', label: 'Creature arena', group, colliders: cols, props, buttons: [], zones: [],
     spawn: { x: 0, y: 0, z: 4.2, yaw: Math.PI },
-    fog: 0x3a3e44, near: 10, far: 32, digs: [],
+    fog: 0x241c20, near: 6, far: 22, digs: [],
   };
   box(group, cols, 0, -0.5, 0, 24, 1, 18, MAT.floor, { phys: 'concrete' });
   roomWalls(group, cols, -11, 11, -8, 8, 5.4, MAT.concrete, {
@@ -628,13 +647,13 @@ function buildArena() {
   // barrels
   cyl(group, cols, 7.5, -2, 0.35, 0, 0.9, MAT.metalD, 'metal');
   cyl(group, cols, 8.2, -1.2, 0.32, 0, 0.8, MAT.red, 'metal');
-  const red = new T.PointLight(srgb(0xff2424), 1.15, 14, 2);
+  const red = new T.PointLight(srgb(0xff2424), 3.2, 14, 2);
   red.position.set(-8, 3.2, -2);
   group.add(red);
-  const red2 = new T.PointLight(srgb(0xff3a2a), 0.55, 12, 2);
+  const red2 = new T.PointLight(srgb(0xff3a2a), 1.6, 12, 2);
   red2.position.set(6, 3, 3);
   group.add(red2);
-  const cyan = new T.PointLight(srgb(0x66e0ff), 0.25, 8, 2);
+  const cyan = new T.PointLight(srgb(0x66e0ff), 0.9, 9, 2);
   cyan.position.set(0, 3.4, -6);
   group.add(cyan);
   // warning door glow
@@ -648,7 +667,7 @@ function buildArena() {
   travel(map, 'LOBBY', 0, 1.3, 7.45, Math.PI, 'lobby');
   zone(map, -1.4, 1.4, 6.7, 9, 'lobby');
   map.sun = sunLight(group);
-  map.sun.intensity = 0.28;
+  map.sun.intensity = 0.06;
   map.sun.color.copy(srgb(0xffd0d0));
   return map;
 }

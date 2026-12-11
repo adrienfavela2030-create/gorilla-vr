@@ -16,7 +16,7 @@ const hands = [0, 1].map((i) => ({
   index: i,
   side: i === 0 ? -1 : 1,
   xr: i === 0 ? 'left' : 'right',
-  local: new T.Vector3(i === 0 ? -0.28 : 0.28, 1.05, 0.32),
+  local: new T.Vector3(i === 0 ? -0.36 : 0.36, 0.1, 0.36),
   localQuat: new T.Quaternion(),
   target: new T.Vector3(),
   vis: new T.Vector3(),
@@ -73,22 +73,21 @@ export function metrics() {
     player.eye = eye;
     return {
       eyeY: eye,
-      shoulderY: Math.max(0.55, eye - 0.26),
-      chestY: Math.max(0.5, eye - 0.4),
+      shoulderY: Math.max(0.7, eye - 0.16),
+      chestY: Math.max(0.55, eye - 0.34),
       armScale: clamp(eye / 1.58, 0.82, 1.12) * s,
     };
   }
-  const hy = Math.min(hands[0].local.y, hands[1].local.y);
-  const shoulderY = clamp(hy + 0.78, 0.62, 1.22);
-  return { eyeY: shoulderY + 0.34, shoulderY, chestY: shoulderY - 0.14, armScale: s };
+  // The body stays up by the head. Hands reach the floor on their own.
+  return { eyeY: 1.48 * s, shoulderY: 1.3 * s, chestY: 1.16 * s, armScale: s };
 }
 
 function desktopTarget(hand, pad, out) {
   // Drag down (pad.y < 0) drives the hand through the floor and backward,
   // which is what shoves the body up and forward.
   const py = pad.y;
-  const y = clamp(0.62 + py * 1.2, -0.65, 1.85);
-  const z = 0.22 + py * 0.72;
+  const y = clamp(0.06 + py * 1.15, -0.75, 1.75);
+  const z = 0.34 + py * 0.5;
   const x = hand.side * 0.28 + pad.x * 0.62;
   return out.set(x, y, z);
 }
@@ -211,7 +210,7 @@ function physics(dt) {
 
   const m = metrics();
   player.metrics = m;
-  const maxArm = (G.xr ? 0.95 : 1.35) * m.armScale;
+  const maxArm = (G.xr ? 1.7 : 1.65) * Math.max(0.85, m.armScale);
   localToWorld(_h.set(0, m.eyeY, 0.02), _h);
   _move.set(0, 0, 0);
   let nc = 0;
@@ -265,9 +264,9 @@ function physics(dt) {
 
   let grounded = false;
   const spheres = [
-    [0.18, 0, 0.16 * def.body],
-    [m.chestY, 0.02, 0.2 * def.body],
-    [m.eyeY, 0.02, 0.12 * def.body],
+    [m.chestY - 0.16, 0.04, 0.2 * def.body],
+    [m.chestY, 0.02, 0.18 * def.body],
+    [m.eyeY, 0.0, 0.12 * def.body],
   ];
   for (let si = 0; si < spheres.length; si++) {
     const s = spheres[si];
@@ -279,7 +278,10 @@ function physics(dt) {
       if (_e.length() > 0.2) _e.setLength(0.2);
       player.pos.add(_e);
     }
-    if (si === 0 && pr.normal.y > 0.5 && (pr.hit || pr.d < s[2] + 0.08)) grounded = true;
+    if (si === 0 && pr.normal.y > 0.5 && pr.d < s[2] + 0.05 && _c.y < 0.55) grounded = true;
+  }
+  for (const h of hands) {
+    if (h.touch && h.normal.y > 0.45) grounded = true;
   }
 
   const was = player.grounded;
@@ -800,11 +802,11 @@ export function tickMannequin(dt) {
   const at = MAPS.lobby.mannequinAt;
   const yaw = G.time * 0.35;
   const s = av.s;
-  _chest.set(at.x, at.y + 1.02 * s, at.z);
+  _chest.set(at.x, at.y + 1.28 * s, at.z);
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  manL.pos.set(_chest.x + rx * -0.28 * s, _chest.y - 0.42 * s + Math.sin(G.time * 1.4) * 0.03, _chest.z + rz * -0.28 * s + fx * 0.1);
-  manR.pos.set(_chest.x + rx * 0.28 * s, _chest.y - 0.42 * s + Math.sin(G.time * 1.4 + 1) * 0.03, _chest.z + rz * 0.28 * s + fx * 0.1);
+  manL.pos.set(_chest.x + rx * -0.22 * s, _chest.y - 0.95 * s + Math.sin(G.time * 1.4) * 0.03, _chest.z + rz * -0.06 * s + fx * 0.2);
+  manR.pos.set(_chest.x + rx * 0.22 * s, _chest.y - 0.95 * s + Math.sin(G.time * 1.4 + 1) * 0.03, _chest.z + rz * 0.06 * s + fx * 0.2);
   hangQuat(_f.set(manL.pos.x - _chest.x, manL.pos.y - _chest.y, manL.pos.z - _chest.z), manL.quat);
   hangQuat(_f.set(manR.pos.x - _chest.x, manR.pos.y - _chest.y, manR.pos.z - _chest.z), manR.quat);
   poseAvatar(av, {

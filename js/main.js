@@ -35,7 +35,9 @@ function setup() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUEST ? 1 : 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.enabled = false;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.xr.enabled = true;
   try { renderer.xr.setReferenceSpaceType('local-floor'); } catch (e) { /* optional */ }
@@ -47,7 +49,7 @@ function setup() {
   const rig = new THREE.Group();
   rig.add(camera);
   scene.add(rig);
-  scene.add(new THREE.HemisphereLight(0xd5dbe3, 0x3a342c, 0.62));
+  scene.add(new THREE.HemisphereLight(0x9aa4ae, 0x2a241c, 0.28));
 
   G.renderer = renderer;
   G.scene = scene;
@@ -63,7 +65,7 @@ function setup() {
   });
   renderer.xr.addEventListener('sessionend', () => {
     G.xr = false;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = false;
     document.body.classList.remove('xr');
     camera.quaternion.identity();
   });
