@@ -5,6 +5,8 @@ import { G } from './state.js';
 import { buildAvatar, attachAvatar, detachAvatar, poseAvatar, applyPack, applyBodyColor, MONSTERS, packGore } from './monsters.js';
 import { profile } from './profile.js';
 import { playerHands } from './player.js';
+import { peerRoom, normCode } from './rooms.js';
+import { packRound, applyNetRound } from './round.js';
 
 const T = THREE;
 let peer = null;
@@ -82,6 +84,9 @@ function snapshot() {
     name: profile.name,
     m: p.monsterId,
     mode: (isHost || !peer) ? G.roomMode : undefined,
+    vote: (isHost || !peer) ? packRound() : undefined,
+    lobby: G.lobby,
+    code: G.code,
     c: profile.color ? [profile.color.r, profile.color.g, profile.color.b] : null,
     map: G.mapId,
     p: [round(p.pos.x), round(p.pos.y), round(p.pos.z)],
@@ -212,7 +217,11 @@ function onData(c, msg) {
     if (!valid(msg)) return;
     const id = isHost ? c.peer : (msg.from || c.peer);
     if (peer && id === peer.id) return;
-    if (!isHost && !msg.from) applyNetMode(msg.mode);
+    if (!isHost && !msg.from) {
+      applyNetMode(msg.mode);
+      if (msg.vote) applyNetRound(msg.vote);
+      G.voteAuthority = false;
+    }
     const r = ensureRemote(id, msg);
     pushSample(r, msg);
     if (isHost) {
@@ -245,7 +254,7 @@ function applyAdmin(msg) {
   }
 }
 
-const MAP_OK = { lobby: 1, warehouse: 1, backrooms: 1, arena: 1, mines: 1 };
+const MAP_OK = { lobby: 1, btm: 1, warehouse: 1, backrooms: 1, facility: 1, arena: 1, mines: 1 };
 
 function setupConn(c, timer) {
   c.on('open', () => {
@@ -265,20 +274,21 @@ function setupConn(c, timer) {
   c.on('error', () => { /* close handles it */ });
 }
 
-export function createRoom() {
+function hostPeer(id, code) {
+  destroyNet();
+  G.code = code;
   if (typeof Peer === 'undefined') {
-    say('PeerJS did not load, so rooms cannot open.', true);
+    say('PeerJS did not load. The code is still ' + code.toUpperCase() + ' on this machine.', true);
     return;
   }
-  destroyNet();
-  const id = 'btm-' + randCode(5);
   say('Contacting the public broker…', false);
   let settled = false;
   const timer = setTimeout(() => {
     if (settled) return;
     settled = true;
-    say('The public broker did not answer. Rooms need it. You can still play offline.', true);
+    say('The public broker did not answer. You can still play offline.', true);
     destroyNet();
+    G.code = code;
   }, 8000);
   try { peer = new Peer(id); }
   catch (e) {
@@ -286,19 +296,16 @@ export function createRoom() {
     say('Could not open a peer connection.', true);
     return;
   }
-  peer.on('open', (pid) => {
+  peer.on('open', () => {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
     isHost = true;
-    roomLabel = String(pid).replace(/^btm-/, '').toUpperCase();
-    say('Hosting ' + roomLabel + '. Others join with that code.', true);
+    roomLabel = code.toUpperCase();
+    say((G.lobby === 'btm' ? 'btm/' : 'main/') + roomLabel, true);
   });
   peer.on('connection', (c) => {
-    if (banned.has(c.peer)) {
-      try { c.close(); } catch (e) { /* */ }
-      return;
-    }
+    if (banned.has(c.peer)) { try { c.close(); } catch (err) { /* */ } return; }
     setupConn(c);
   });
   peer.on('error', (err) => {
@@ -306,26 +313,21 @@ export function createRoom() {
     settled = true;
     say('Room failed: ' + ((err && (err.type || err.message)) || 'error'), true);
   });
-  peer.on('disconnected', () => say('Broker disconnected. Create the room again.', true));
 }
 
-export function joinRoom(raw) {
-  if (typeof Peer === 'undefined') {
-    say('PeerJS did not load, so rooms cannot open.', true);
-    return;
-  }
-  const code = String(raw || '').trim().toLowerCase().replace(/^btm-/, '');
-  if (!/^[a-z0-9]{4,8}$/.test(code)) {
-    say('Enter the room code. Letters and numbers, no spaces.', true);
-    return;
-  }
+function joinPeer(id, code) {
   destroyNet();
-  say('Joining ' + code.toUpperCase() + '…', false);
+  G.code = code;
+  if (typeof Peer === 'undefined') {
+    say('PeerJS did not load.', true);
+    return;
+  }
+  say('Joining ' + (G.lobby === 'btm' ? 'btm/' : 'main/') + code.toUpperCase() + '…', false);
   let settled = false;
   const timer = setTimeout(() => {
     if (settled) return;
     settled = true;
-    say('Join timed out. The broker or that room did not answer.', true);
+    say('Join timed out.', true);
   }, 8000);
   try { peer = new Peer(); }
   catch (e) {
@@ -336,14 +338,50 @@ export function joinRoom(raw) {
   peer.on('open', () => {
     isHost = false;
     roomLabel = code.toUpperCase();
-    const conn = peer.connect('btm-' + code, { reliable: false });
+    const conn = peer.connect(id, { reliable: false });
     setupConn(conn, timer);
     settled = true;
   });
   peer.on('error', (err) => {
     clearTimeout(timer);
-    say('Join failed: ' + ((err && (err.type || err.message)) || 'error'), true);
+    const typ = err && err.type;
+    if (typ === 'peer-unavailable') {
+      hostPeer(id, code);
+      return;
+    }
+    say('Join failed: ' + ((typ || (err && err.message)) || 'error'), true);
   });
+}
+
+export function retargetLobby(lobby) {
+  const next = lobby === 'btm' ? 'btm' : 'main';
+  if (G.lobby === next && peer) return;
+  G.lobby = next;
+  const code = G.code || 'public';
+  joinPeer(peerRoom(next, code), code);
+}
+
+export function followFriend(lobby, code) {
+  G.lobby = lobby === 'btm' ? 'btm' : 'main';
+  G.code = normCode(code);
+  joinPeer(peerRoom(G.lobby, G.code), G.code);
+}
+
+export function createRoom() {
+  const code = normCode(randCode(4));
+  G.lobby = G.mapId === 'btm' ? 'btm' : (G.lobby || 'main');
+  hostPeer(peerRoom(G.lobby, code), code);
+  return;
+}
+
+export function joinRoom(raw) {
+  const code = normCode(raw);
+  if (!code || code === 'public' && !String(raw || '').trim()) {
+    say('Enter the room code. Letters and numbers, no spaces.', true);
+    return;
+  }
+  G.lobby = G.mapId === 'btm' ? 'btm' : (G.lobby || 'main');
+  joinPeer(peerRoom(G.lobby, code), code);
 }
 
 export function leaveRoom() {
@@ -356,6 +394,8 @@ function send(msg) {
 }
 
 export function stepNet(dt) {
+  if (!peer) G.voteAuthority = true;
+  else G.voteAuthority = isHost;
   if (!peer) {
     poseRemotes();
     return;

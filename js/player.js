@@ -195,6 +195,10 @@ function breakLocal() {
 }
 
 function onPlayerImpact(spd) {
+  if (G.matchGore && spd >= 7.2 && G.actions.caught) {
+    G.actions.caught('down');
+    return;
+  }
   if (G.roomMode !== 'monster') return;
   if (spd >= 13.5) {
     player.koT = 2.6;
@@ -205,6 +209,10 @@ function onPlayerImpact(spd) {
 }
 
 function physics(dt) {
+  if (player.frozen) {
+    player.vel.set(0, 0, 0);
+    return;
+  }
   const def = player.avatar.def.move;
   const handR = def.handR;
   const prevY = player.vel.y;
@@ -398,7 +406,7 @@ function already(av, part) {
 }
 
 function doRip(npc, part, pos, vel) {
-  if (G.roomMode !== 'monster') return;
+  if (G.roomMode !== 'monster' && !G.matchGore) return;
   if (!npc || already(npc.avatar, part)) return;
   _f.copy(vel);
   if (_f.lengthSq() < 0.01) _f.set(0, 1, 0);
@@ -581,6 +589,7 @@ function swingShovel(fromButton) {
 }
 
 export function useAbility() {
+  if (G.actions.reveal && G.actions.reveal()) return;
   const id = player.monsterId;
   if (id === 'original' || id === 'monkie') {
     if (player.cd > 0) return;
@@ -659,7 +668,7 @@ function pollXR() {
       }
       if (src.handedness === 'left') {
         const yb = !!(gp.buttons[4] && gp.buttons[4].pressed);
-        if (yb && !player.yPrev && G.actions.toggleOwner) G.actions.toggleOwner();
+        if (yb && !player.yPrev && G.actions.togglePanel) G.actions.togglePanel();
         player.yPrev = yb;
       }
     }
@@ -883,7 +892,7 @@ export function rebuildAvatar() {
 
 export function equip(id) {
   if (!MONSTERS[id]) return false;
-  if (id !== 'monkie' && G.roomMode !== 'monster') {
+  if (id !== 'monkie' && G.roomMode !== 'monster' && !G.matchGore) {
     if (G.toast) G.toast('Monsters are only in BE THE MONSTER. Set that mode on the computer.');
     return false;
   }
@@ -1017,7 +1026,7 @@ function bindPointers() {
       profile.settings.view = profile.settings.view === 'first' ? 'third' : 'first';
     }
     if ((e.key === 'y' || e.key === 'Y') && !e.repeat) {
-      if (G.actions.toggleOwner) G.actions.toggleOwner();
+      if (G.actions.togglePanel) G.actions.togglePanel();
     }
     if (e.code === 'Space') player.rise = true;
     if (e.key === 'Shift') player.sink = true;

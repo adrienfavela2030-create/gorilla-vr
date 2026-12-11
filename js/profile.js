@@ -11,7 +11,7 @@ const DEFAULTS = {
   name: 'Monkie',
   deviceId: '',
   xp: 0,
-  color: { r: 0.24, g: 0.8, b: 0.29 },
+  color: { r: 2, g: 8, b: 3 },
   zolts: 0,
   owned: {},
   backpack: [],
@@ -19,7 +19,7 @@ const DEFAULTS = {
   wearingPack: false,
   monsterPick: 'original',
   ownerHash: '',
-  unlocked: { original: true, brute: false, chainsaw: false, digger: false },
+  unlocked: { original: true, brute: false, chainsaw: false, digger: false, stalker: false, colossus: false },
   selected: 'monkie',
   equippedOnce: {},
   cosmetics: { ash: false, moss: false, armor: false },
@@ -80,9 +80,7 @@ export function load() {
       profile.equippedOnce = p.equippedOnce || {};
       profile.name = sanitizeName(profile.name || 'Monkie');
       if (!profile.color || typeof profile.color.r !== 'number') profile.color = fresh().color;
-      profile.color.r = clamp01(profile.color.r);
-      profile.color.g = clamp01(profile.color.g);
-      profile.color.b = clamp01(profile.color.b);
+      profile.color = channels(profile.color);
       profile.zolts = Math.max(0, Math.floor(Number(profile.zolts) || 0));
       if (!profile.owned || typeof profile.owned !== 'object') profile.owned = {};
       if (!Array.isArray(profile.backpack)) profile.backpack = [];
@@ -99,10 +97,19 @@ export function load() {
   if (!profile.selected) profile.selected = 'monkie';
 }
 
-function clamp01(n) {
-  const v = Number(n);
-  if (!Number.isFinite(v)) return 0.5;
-  return Math.max(0.02, Math.min(1, v));
+function channels(c) {
+  const one = (v) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 5;
+    if (n > 1.001) return Math.max(1, Math.min(9, Math.round(n)));
+    return Math.max(1, Math.min(9, Math.round(n * 9)));
+  };
+  return { r: one(c.r), g: one(c.g), b: one(c.b) };
+}
+
+export function setChannels(r, g, b) {
+  profile.color = channels({ r, g, b });
+  save();
 }
 
 export function save() {
@@ -133,7 +140,20 @@ export function unlockMonster(id) {
   return true;
 }
 
-export function isUnlocked(id) { return !!profile.unlocked[id]; }
+export const MONSTER_LEVEL = {
+  original: 1,
+  brute: 20,
+  digger: 40,
+  chainsaw: 60,
+  stalker: 80,
+  colossus: 100,
+};
+
+export function isUnlocked(id) {
+  if (id === 'monkie' || id === 'original') return true;
+  if (level() >= (MONSTER_LEVEL[id] || 999)) return true;
+  return !!profile.unlocked[id];
+}
 
 export function unlockCosmetic(id) {
   if (profile.cosmetics[id]) return;
@@ -146,10 +166,7 @@ export function visit(map) {
   if (!profile.maps[map]) {
     profile.maps[map] = true;
     profile.xp += 30;
-    if (map === 'warehouse') unlockMonster('brute');
-    if (map === 'backrooms') unlockMonster('digger');
-    if (map === 'arena') unlockMonster('chainsaw');
-    const ids = ['lobby', 'warehouse', 'backrooms', 'arena', 'mines'];
+    const ids = ['lobby', 'btm', 'warehouse', 'backrooms', 'facility', 'arena', 'mines'];
     if (ids.every((m) => profile.maps[m])) achievement('cartographer');
     save();
   }
@@ -195,6 +212,8 @@ function label(id) {
     brute: 'The Brute',
     chainsaw: 'Chainsaw Head',
     digger: 'The Digger',
+    stalker: 'The Stalker',
+    colossus: 'The Colossus',
   })[id] || id;
 }
 

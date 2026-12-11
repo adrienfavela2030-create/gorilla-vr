@@ -4,11 +4,26 @@
 <meta charset="utf-8">
 <title>SHUSH</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="SHUSH — a WebXR monkie. Move by pushing with your hands.">
+<meta name="description" content="SHUSH — a Quest game. Move by pushing with your hands.">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/game.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23000'/%3E%3C/svg%3E">
 </head>
 <body>
+<div id="questgate">
+  <canvas id="gateLogo" width="900" height="420"></canvas>
+  <h1>SHUSH</h1>
+  <p>SHUSH is a Meta Quest game. Open this link in the Meta Quest Browser.</p>
+  <ol>
+    <li>Put the headset on.</li>
+    <li>Open the Quest Browser.</li>
+    <li>Paste this page’s address.</li>
+    <li>Tap Enter VR.</li>
+  </ol>
+  <p class="note">Phones and desktop browsers stop here. The game needs the Quest browser and an immersive VR session.</p>
+</div>
 <canvas id="c"></canvas>
 <div id="boot">
   <p id="htmlload">SHUSH</p>
@@ -50,6 +65,8 @@
     <h2>TRAVEL</h2>
     <div class="row">
       <button id="go-lobby" type="button">Lobby</button>
+      <button id="go-btm" type="button">BE THE MONSTER</button>
+      <button id="go-facility" type="button">Facility</button>
       <button id="go-warehouse" type="button">Warehouse</button>
       <button id="go-backrooms" type="button">Backrooms</button>
       <button id="go-arena" type="button">Arena</button>
@@ -61,6 +78,8 @@
       <button id="m-brute" type="button">The Brute</button>
       <button id="m-chainsaw" type="button">Chainsaw Head</button>
       <button id="m-digger" type="button">The Digger</button>
+      <button id="m-stalker" type="button">The Stalker</button>
+      <button id="m-colossus" type="button">The Colossus</button>
     </div>
     <p id="xptext"></p>
     <h2>ROOM</h2>
@@ -130,10 +149,56 @@
   <label>Name on this device <input id="localName" type="text" maxlength="14" value="Monkie" autocomplete="off"></label>
   <button id="localBtn" type="button">Play on this device</button>
   <p class="note">A web page cannot read the headset's Meta account. Automatic Meta login needs a native Quest app. This page keeps a local profile, and it will use a saved token only after a verifier exists.</p>
+  <div id="devbox" hidden>
+    <input id="devHandle" type="text" maxlength="32" placeholder="handle" autocomplete="off">
+    <input id="devKey" type="password" placeholder="dev key" autocomplete="off">
+    <button id="devBtn" type="button">Dev sign-in</button>
+    <p class="note">Dev sign-in is not a Meta account. It exists only while the server has a dev key, so roles can be tested before the Meta app is approved.</p>
+  </div>
 </div>
+<div id="rolepanel"></div>
 <div id="fatal"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script type="module" src="js/main.js"></script>
+<script>
+(function () {
+  var gate = document.getElementById('gateLogo');
+  if (gate) {
+    var g = gate.getContext('2d');
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, gate.width, gate.height);
+    g.fillStyle = '#f3f0e7';
+    g.font = '700 150px sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('SHUSH', gate.width / 2, gate.height / 2);
+  }
+  var params = new URLSearchParams(location.search);
+  var dev = params.get('dev') === '1';
+  var quest = /OculusBrowser/i.test(navigator.userAgent || '');
+  window.__SHUSH_DEV = dev;
+  function allow() {
+    document.documentElement.classList.add('booting');
+    window.__SHUSH_ALLOW = true;
+    var three = document.createElement('script');
+    three.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+    three.onload = function () {
+      var peer = document.createElement('script');
+      peer.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+      peer.onload = function () {
+        var mod = document.createElement('script');
+        mod.type = 'module';
+        mod.src = 'js/main.js';
+        document.body.appendChild(mod);
+      };
+      document.body.appendChild(peer);
+    };
+    document.body.appendChild(three);
+  }
+  if (dev) { allow(); return; }
+  if (!quest || !navigator.xr || !navigator.xr.isSessionSupported) return;
+  navigator.xr.isSessionSupported('immersive-vr').then(function (ok) {
+    if (ok) allow();
+  }).catch(function () {});
+})();
+</script>
 </body>
 </html>

@@ -10,44 +10,46 @@ The entry point is `index.html` at the repo root. Styles and modules use relativ
 
 ## How to play
 
-- **Quest:** open the link in the Meta Quest Browser and tap **Enter VR**. Plant your hands and push to move. Grip grabs. The primary button hops. The stick snap-turns. Stick click respawns. Y on the left controller opens owner tools after this device's key is set.
-- **Phone or desktop:** drag the left or right side of the screen to swing that arm. Drag the top band to look. **L Grip** and **R Grip** hold a grab. **F** hops. **V** swaps the camera. **R** respawns. **M** opens the menu. **Y** toggles the owner panel when this browser has unlocked it. You can also tap the plates, the computer keys, and the shop.
+Open the link in the **Meta Quest Browser** and tap **Enter VR**. Plant your hands and push to move. Grip grabs. The primary button hops, or turns a shapeshifter. The stick snap-turns. Stick click respawns. Y on the left controller opens the owner or co-owner panel when this account is allowed to see it.
 
-The lobby computer is **ShushOS**. It sets your name, your monkie color, a room code, and the room mode. A separate handheld screen sits beside the CRT.
+Phones and desktop browsers get a stop screen. Testers add `?dev=1` (and `?fast=1` to skip the intro). That override is not the way to play.
 
-## Monkie
+Install steps are in `INSTALL_ON_QUEST.md`. The account server is in `DEPLOY.md`.
 
-Everyone is a monkie unless the room mode is **BE THE MONSTER**. That mode is chosen on the computer, and only the room host can change it. Gore and ripping stay inside that mode.
+The lobby computer is **ShushOS**. Color sliders run from 1 to 9. A room word is shared by the two lobbies: `main/BIG` and `btm/BIG` are different rooms with the same word. Walk through the hunt door and the word follows you.
 
-The other bodies are still here once that mode is on:
+## Hunt
 
-- **The Original** — short lunge. Unlocked from the start.
-- **The Brute** — heavier push, ground slam. Unlocks when you enter the warehouse.
-- **The Digger** — shovel. Unlocks when you enter the backrooms.
-- **Chainsaw Head** — spinning saw. Unlocks when you enter the arena.
+In the BE THE MONSTER lobby, four TVs run a 20 second map vote (Backrooms, Facility, Warehouse) and then a 20 second mode vote. The modes are shuffled: One Monster, Two Monsters, Shapeshifter, Infection. Most votes win. A tie is random. A VIP vote counts double. The hunt lasts two minutes, with a sonar call every 45 seconds. When it ends, or you are caught, you return to that lobby. Gore and ripping run only during the hunt.
 
-## Zolts
+## Levels
 
-Zolts are kept in this browser. The mines have ore you hit with a pickaxe. Grab a chunk to collect zolts. The lobby shop sells a cap, shades, a pickaxe, and a backpack. Hold a backpack behind your shoulder and let go to wear it. Reach over that shoulder to pull a stored item back out.
+XP comes from visiting, finishing a hunt, winning, and mining. The Original is the starter. The others unlock at levels 20, 40, 60, 80, and 100: Brute, Digger, Chainsaw Head, Stalker, Colossus.
 
-## What this host cannot do
+## Panels
 
-Progress, the name, the color, zolts, and the backpack are stored in `localStorage` on this device. They are not checked by a server. Anyone who can edit that storage can change them.
+**Owner (`vxfs`)** can search a signed-in player, give or remove VIP, kick, ban for 10 minutes or forever, unban, give or take zolts, give XP, teleport, bring a player, fly, noclip, freeze, change the map, force a vote, mute, hide a nameplate, announce, and close the room.
 
-Meta account login is not active. The sign-in screen has a Log in with Meta button that does nothing until three things exist: a Meta developer app, an OAuth redirect on this site, and a backend that verifies the token. A saved Meta token is not trusted without that verifier. A web page cannot read the account signed in on a Quest headset. That requires a native Quest build.
+**Co-owner (`caydeeagoat_80895`)** can do all of that except give or remove VIP and change roles.
 
-VIP is not implemented. The glass room in the lobby stays shut.
+With the server deployed, those actions are checked against the Meta account id. Typing the name does nothing. With no server, a device key can open the owner panel and the panel says the powers are not verified.
 
-The owner label is **vxfs**. Typing that name does not open the owner panel. The panel unlocks with a key saved as a hash on one browser. Kicks and bans are enforced by the PeerJS room host for that session only. They are not global, and a new peer id walks around a ban. Real owner powers and persistent bans need a backend.
+## What stays on the device until the server is set
 
-Multiplayer is peer-to-peer through the public PeerJS broker (`0.peerjs.com`). It is not server-authoritative. If that broker does not answer, room creation fails in the open and the game says so. Two clients in one room were not verified on a headset in this build.
+Zolts, XP, friends, and the color are local until `?api=` points at the worker in `DEPLOY.md`. After that, the worker’s copy is the one that counts. A modified client can still ignore a freeze. It cannot ignore a ban on the next sign-in.
+
+A web page cannot read the Quest’s signed-in Meta user. That needs a native app and the Platform SDK. See `DEPLOY.md`.
+
+Multiplayer movement is still peer-to-peer through `0.peerjs.com`. It is not a simulation server.
 
 ## Local preview
-
-Serve the folder over HTTP (modules will not load from `file://`):
 
 ```
 python3 -m http.server 8080
 ```
 
-Then open `http://127.0.0.1:8080/`. Add `?fast=1` to shorten the loading sequence and skip the sign-in screen.
+Open `http://127.0.0.1:8080/?dev=1&fast=1`. Without `dev=1` the stop screen stays up.
+
+## Quest performance
+
+Shadows are off. The pixel ratio is capped. On a Quest the body spheres use fewer segments than on a desktop test, with smooth normals so they stay round. Real lightmaps and GPU texture compression are not in this static build. A native Unity project would also get the Platform SDK login and a lower, more predictable frame time. The draw-call cost to watch is the computer key caps, each with its own label.

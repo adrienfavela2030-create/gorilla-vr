@@ -4,7 +4,7 @@ import { drawLogo } from './logo.js';
 import { G } from './state.js';
 import { load, save, profile, visit, isUnlocked } from './profile.js';
 import { bootAuth, authBlocking } from './auth.js';
-import { initMapMats, buildMaps, activate, tickMaps } from './maps.js';
+import { initMapMats, buildMaps, activate, tickMaps, MAPS } from './maps.js';
 import { createPlayer, simulate, resolveHands, useAbility, posePlayer, updateCamera, tickMannequin, drive, setGrip, debugDump, debugRipNpc, equip, respawn, playerHands } from './player.js';
 import { spawnDummies, stepNpcs, poseNpcs } from './npcs.js';
 import { stepProps } from './props.js';
@@ -13,6 +13,10 @@ import { unlock, setVolume, updateListener, step as audioStep } from './audio.js
 import { buildWorldUI, initDom, updateUI, setGore, toast } from './ui.js';
 import { initNet, stepNet, setRoomMode } from './net.js';
 import { buildComputer, stepComputer, computerPress, computerState, submitOwnerKey } from './computer.js';
+import { registerPainter, startVote, stepRound, castVote, choiceAt, revealSelf, caught } from './round.js';
+import { initPanel, togglePanel } from './panel.js';
+import { retargetLobby, followFriend } from './net.js';
+import { serverOn, config as serverConfig, me, loginDev, pulse, inbox } from './api.js';
 import { buildShop, buildZoltBadge, poseBadge, stepItems, seedMinePick, buy, addZolts, spawnItem, crackOre } from './items.js';
 import { buildOwnerPanel, poseOwner, toggleOwner, ownerStatus } from './owner.js';
 
@@ -99,7 +103,16 @@ function queueJobs() {
   jobs.push(() => createPlayer());
   jobs.push(() => spawnDummies());
   jobs.push(() => initFx());
-  jobs.push(() => { buildComputer(); buildShop(); buildZoltBadge(); seedMinePick(); buildOwnerPanel(); });
+  jobs.push(() => {
+    buildComputer('lobby');
+    buildComputer('btm', { x: 6.4, z: 0.4, ry: -Math.PI / 2 });
+    const paints = MAPS.btm && MAPS.btm.votePaint;
+    if (paints) paints.forEach((fn, i) => { if (fn) registerPainter(i, fn); });
+    buildShop();
+    buildZoltBadge();
+    seedMinePick();
+    buildOwnerPanel();
+  });
   jobs.push(() => { buildWorldUI(); initDom(); initNet(); });
   jobs.push(() => {
     setVolume(profile.settings.volume || 0.8);
@@ -152,6 +165,28 @@ function cineFrame(dt) {
   }
 }
 
+let pollT = 0;
+function applyInbox(data) {
+  const list = (data && data.messages) || [];
+  for (const msg of list) {
+    if (msg.action === 'announce' && msg.text) toast(msg.from + ': ' + msg.text);
+    if (msg.action === 'kick' || msg.action === 'close') {
+      toast(msg.action === 'kick' ? 'You were kicked.' : 'The room was closed.');
+      activate(G.lobby === 'btm' ? 'btm' : 'lobby');
+    }
+    if (msg.action === 'freeze' && G.player) G.player.frozen = !G.player.frozen;
+    if (msg.action === 'tp' && msg.map) activate(msg.map);
+  }
+}
+function pollServer(dt) {
+  if (!serverOn()) return;
+  pollT += dt;
+  if (pollT < 3) return;
+  pollT = 0;
+  pulse({ lobby: G.lobby || 'main', code: G.code || 'public', map: G.mapId }).catch(() => {});
+  inbox().then(applyInbox).catch(() => {});
+}
+
 function playFrame(dt) {
   if (authBlocking()) {
     updateUI(dt);
@@ -167,6 +202,8 @@ function playFrame(dt) {
   resolveHands();
   stepItems(dt, playerHands);
   stepComputer(playerHands);
+  stepRound(dt);
+  pollServer(dt);
   stepNpcs(dt);
   stepProps(dt);
   poseNpcs(dt);
@@ -207,6 +244,10 @@ function loop(t) {
 }
 
 function boot() {
+  if (!window.__SHUSH_ALLOW) return;
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
   if (!window.THREE) {
     showFatal('three.js failed to load from cdnjs.');
     return;
@@ -228,6 +269,21 @@ function boot() {
   };
   G.actions.grantZolts = (n) => addZolts(n, (n > 0 ? '+' : '') + n + ' zolts');
   G.actions.goto = (id) => activate(id);
+  G.actions.voteSlot = (i) => castVote(choiceAt(i));
+  G.actions.reveal = () => revealSelf();
+  G.actions.caught = (why) => caught(why);
+  G.actions.togglePanel = () => togglePanel();
+  G.actions.toggleOwner = () => togglePanel();
+  G.actions.retarget = (lobby) => retargetLobby(lobby);
+  G.actions.followFriend = (lobby, code) => {
+    followFriend(lobby, code);
+    activate(lobby === 'btm' ? 'btm' : 'lobby');
+  };
+  initPanel();
+  if (serverOn()) {
+    serverConfig();
+    me();
+  }
   queueJobs();
   document.getElementById('skip').addEventListener('click', () => finishBoot());
   window.addEventListener('keydown', (e) => {
@@ -269,6 +325,8 @@ function boot() {
     buy(id) { return buy(id); },
     spawn(id, x, y, z) { return spawnItem(id, x, y, z, G.mapId); },
     crack() { return crackOre(); },
+    vote() { return startVote(); },
+    round() { return stepRound; },
   };
 }
 

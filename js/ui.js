@@ -203,7 +203,7 @@ export function buildWorldUI() {
 
   const mon = makePanel('monsters');
   let i = 0;
-  for (const id of ['original', 'brute', 'chainsaw', 'digger']) {
+  for (const id of ['original', 'brute', 'chainsaw', 'digger', 'stalker', 'colossus']) {
     const col = i % 2;
     const row = (i / 2) | 0;
     const b = addBtn(mon, MONSTERS[id].name, -0.7 + col * 1.4, 0.55 - row * 0.42, 0, () => {
@@ -367,7 +367,7 @@ function syncForm() {
   const box = $('ach');
   const keys = Object.keys(profile.achievements);
   box.textContent = keys.length ? keys.map((k) => ACH_TEXT[k] || k).join('\n') : 'None yet.';
-  for (const id of ['original', 'brute', 'chainsaw', 'digger']) {
+  for (const id of ['original', 'brute', 'chainsaw', 'digger', 'stalker', 'colossus']) {
     const b = $('m-' + id);
     b.disabled = false;
     b.textContent = monsterLabel(id) + (isUnlocked(id) ? '' : ' · locked');
@@ -413,10 +413,10 @@ export function initDom() {
   });
   $('logout').addEventListener('click', () => { signOut(); syncForm(); toast('Signed out on this device. Progress stays.'); });
   $('wipe').addEventListener('click', () => { wipe(); location.reload(); });
-  for (const id of ['lobby', 'warehouse', 'backrooms', 'arena', 'mines']) {
+  for (const id of ['lobby', 'btm', 'warehouse', 'backrooms', 'facility', 'arena', 'mines']) {
     $('go-' + id).addEventListener('click', () => { activate(id); openModal(false); });
   }
-  for (const id of ['original', 'brute', 'chainsaw', 'digger']) {
+  for (const id of ['original', 'brute', 'chainsaw', 'digger', 'stalker', 'colossus']) {
     $('m-' + id).addEventListener('click', () => {
       setPreview(id);
       if (isUnlocked(id)) equip(id);

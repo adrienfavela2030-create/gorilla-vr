@@ -226,6 +226,29 @@ body.xr #touch { display: none; }
   border: 1px solid #e7c2c2;
   padding: 12px;
 }
+#questgate {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 28px 20px;
+  background: #000;
+  text-align: center;
+}
+#questgate h1 {
+  margin: 0;
+  letter-spacing: 0.42em;
+  font-weight: 700;
+  font-size: 28px;
+}
+#questgate p, #questgate li { max-width: 460px; color: var(--dim); }
+#questgate ol { margin: 0; padding-left: 1.2em; text-align: left; }
+#questgate canvas { width: min(640px, 88vw); height: auto; }
+html.booting #questgate { display: none; }
 #signin {
   position: fixed;
   inset: 0;
@@ -252,6 +275,34 @@ body.xr #touch { display: none; }
 #metaBtn { border-color: #e07a2f; }
 #metaNote { max-width: 460px; color: #e07a2f; }
 #signin .note { max-width: 460px; }
+#devbox { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+#devbox[hidden] { display: none; }
+#rolepanel {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  background: rgba(0,0,0,0.55);
+  align-items: flex-start;
+  justify-content: center;
+  overflow: auto;
+  padding: 24px 12px 48px;
+}
+#rolepanel.open { display: flex; flex-direction: column; align-items: center; }
+#rolepanel > * { width: min(640px, 100%); box-sizing: border-box; }
+#rolepanel header { display: flex; justify-content: space-between; background: #14161a; color: #f3efe6; padding: 12px; border: 1px solid #d9d2c3; }
+#rolepanel .row, #rolepanel .plist, #rolepanel .help, #rolepanel .note, #rolepanel input { background: #14161a; }
+#rolepanel .row { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+#rolepanel button, #rolepanel input {
+  background: transparent;
+  border: 1px solid #d9d2c3;
+  color: #f3efe6;
+  padding: 12px 14px;
+  font-size: 16px;
+}
+#rolepanel button.on { background: #f3efe6; color: #14161a; }
+#rolepanel .plist { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 16px; }
+#rolepanel .help p { margin: 8px 12px; color: #d9d2c3; }
 @media (prefers-reduced-motion: reduce) {
   #boot.zoom #logoC { animation: none; }
   #flash.go { animation: none; opacity: 0; }

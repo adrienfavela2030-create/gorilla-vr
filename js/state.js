@@ -9,7 +9,11 @@ export const G = {
   fps: 0,
   xr: false,
   doorLock: 0,
-  roomMode: 'monkie', // monkie | monster. Monsters only while this is monster.
+  roomMode: 'monkie', // monkie | monster. Monsters and gore only in a BE THE MONSTER hunt.
+  lobby: 'main',
+  code: 'public',
+  matchGore: false,
+  voteAuthority: true,
   owner: false,
   ownerOpen: false,
   items: [],

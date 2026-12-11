@@ -4,17 +4,18 @@
 import { THREE, GEO, lambertU, basic, srgb, canvasTex, clamp } from './util.js';
 import { G } from './state.js';
 import { profile, save } from './profile.js';
-import { MAPS } from './maps.js';
+import { MAPS, activate } from './maps.js';
 import { boxCol } from './collision.js';
-import { createRoom, joinRoom, leaveRoom, roomCode, setRoomMode } from './net.js';
+import { createRoom, joinRoom, leaveRoom, roomCode } from './net.js';
+import { startVote } from './round.js';
+import { serverOn } from './api.js';
 import { applyBodyColor } from './monsters.js';
 
 const T = THREE;
 let page = 'home';
 let buf = '';
-let crt = null;
-let hand = null;
-let root = null;
+const screens = [];
+const previews = [];
 const keys = [];
 
 function toast(s) { if (G.toast) G.toast(s); }
@@ -43,9 +44,13 @@ function paintInto(face, w, h, lines, title) {
 }
 
 function rgbText() {
-  const c = profile.color || { r: 0, g: 0, b: 0 };
-  const n = (v) => Math.round(v * 255);
-  return n(c.r) + ' ' + n(c.g) + ' ' + n(c.b);
+  const c = profile.color || { r: 1, g: 1, b: 1 };
+  const n = (v) => {
+    const x = Number(v);
+    if (x > 1.001) return Math.max(1, Math.min(9, Math.round(x)));
+    return Math.max(1, Math.min(9, Math.round(x * 9)));
+  };
+  return 'R' + n(c.r) + '  G' + n(c.g) + '  B' + n(c.b);
 }
 
 function modeLabel() {
@@ -58,13 +63,13 @@ function linesFor() {
     return ['NAME', buf || profile.name, '', 'Type a name. OK saves it', 'on this device only.'];
   }
   if (page === 'color') {
-    return ['COLOR  ' + rgbText(), 'R G B keys change it.', 'GRN BLU RED WHT are swatches.', 'Face, eyes, and chest stay gray.'];
+    return ['COLOR  ' + rgbText(), 'Each slider is 1 to 9.', 'The monkie updates live.', 'Face, eyes, and chest stay gray.'];
   }
   if (page === 'room') {
-    return ['ROOM  ' + (code || 'offline'), 'CODE  ' + (buf || '----'), '', 'NEW makes a code.', 'Type a code, then JOIN.', 'Public broker. No game server.'];
+    return ['ROOM  ' + ((G.lobby === 'btm' ? 'btm/' : 'main/') + (G.code || 'public')), 'CODE  ' + (buf || '----'), '', 'NEW hosts. JOIN enters.', 'The other lobby keeps this word.', code || ''];
   }
   if (page === 'mode') {
-    return ['MODE  ' + modeLabel(), '', 'MONKIE: everyone is a monkie.', 'BTM: BE THE MONSTER.', 'Gore stays in that mode.', 'Only the room host can switch.'];
+    return ['LOBBIES', 'MNK: main lobby.', 'BTM: hunt lobby, same code.', 'Votes are on the four TVs.', 'Gore only during the hunt.'];
   }
   if (page === 'owner') {
     const set = profile.ownerHash ? 'A key is already saved here.' : 'No key saved on this device yet.';
@@ -90,8 +95,16 @@ function linesFor() {
 
 function paint() {
   const lines = linesFor();
-  if (crt) paintInto(crt, 1024, 512, lines, 'SHUSHOS');
-  if (hand) paintInto(hand, 512, 320, [modeLabel(), profile.name, (roomCode() || 'OFFLINE')], 'SHUSH');
+  for (const s of screens) {
+    paintInto(s.crt, 1024, 512, lines, 'SHUSHOS');
+    paintInto(s.hand, 512, 320, [G.lobby === 'btm' ? 'BTM' : 'MAIN', profile.name, (G.code || 'public')], 'SHUSH');
+  }
+  for (const mesh of previews) {
+    if (mesh && mesh.material && profile.color) {
+      const n = (v) => (Number(v) > 1.001 ? Math.max(1, Math.min(9, Math.round(Number(v)))) : Math.max(1, Math.min(9, Math.round(Number(v) * 9)))) / 9;
+      mesh.material.color.setRGB(n(profile.color.r), n(profile.color.g), n(profile.color.b)).convertSRGBToLinear();
+    }
+  }
 }
 
 function applyColor() {
@@ -102,14 +115,18 @@ function applyColor() {
 }
 
 function bumpChannel(ch, d) {
-  if (!profile.color) profile.color = { r: 0.24, g: 0.8, b: 0.29 };
-  profile.color[ch] = clamp((profile.color[ch] || 0) + d, 0.02, 1);
+  if (!profile.color) profile.color = { r: 2, g: 8, b: 3 };
+  const cur = Number(profile.color[ch]);
+  const base = cur > 1.001 ? Math.round(cur) : Math.round(cur * 9);
+  profile.color[ch] = clamp(base + d, 1, 9);
   applyColor();
+  import('./api.js').then((m) => m.pushColor(profile.color));
 }
 
 function swatch(r, g, b) {
   profile.color = { r, g, b };
   applyColor();
+  import('./api.js').then((m) => m.pushColor(profile.color));
 }
 
 async function sha256(text) {
@@ -136,6 +153,11 @@ async function commitBuf() {
     }
     const hash = await sha256(buf);
     buf = '';
+    if (serverOn()) {
+      toast('With the server on, the device key does not grant owner tools. Sign in as the owner.');
+      paint();
+      return;
+    }
     if (!profile.ownerHash) {
       profile.ownerHash = hash;
       save();
@@ -173,18 +195,23 @@ function pressKey(id) {
     paint();
     return;
   }
-  if (id === 'R+' || id === 'R-') { page = 'color'; bumpChannel('r', id === 'R+' ? 0.05 : -0.05); return; }
-  if (id === 'G+' || id === 'G-') { page = 'color'; bumpChannel('g', id === 'G+' ? 0.05 : -0.05); return; }
-  if (id === 'B+' || id === 'B-') { page = 'color'; bumpChannel('b', id === 'B+' ? 0.05 : -0.05); return; }
-  if (id === 'GRN') { swatch(0.24, 0.8, 0.29); return; }
-  if (id === 'BLU') { swatch(0.2, 0.45, 0.9); return; }
-  if (id === 'RED') { swatch(0.85, 0.22, 0.2); return; }
-  if (id === 'WHT') { swatch(0.9, 0.9, 0.88); return; }
+  if (id === 'R+' || id === 'R-') { page = 'color'; bumpChannel('r', id === 'R+' ? 1 : -1); return; }
+  if (id === 'G+' || id === 'G-') { page = 'color'; bumpChannel('g', id === 'G+' ? 1 : -1); return; }
+  if (id === 'B+' || id === 'B-') { page = 'color'; bumpChannel('b', id === 'B+' ? 1 : -1); return; }
+  if (id === 'GRN') { swatch(2, 8, 3); return; }
+  if (id === 'BLU') { swatch(2, 4, 8); return; }
+  if (id === 'RED') { swatch(8, 2, 2); return; }
+  if (id === 'WHT') { swatch(8, 8, 8); return; }
   if (id === 'NEW') { page = 'room'; createRoom(); paint(); return; }
   if (id === 'JOIN') { page = 'room'; if (buf) joinRoom(buf); buf = ''; paint(); return; }
   if (id === 'LEAVE') { leaveRoom(); paint(); return; }
-  if (id === 'MNK') { setRoomMode('monkie'); paint(); return; }
-  if (id === 'BTM') { setRoomMode('monster'); paint(); return; }
+  if (id === 'MNK') { G.lobby = 'main'; activate('lobby'); paint(); return; }
+  if (id === 'BTM') {
+    if (G.mapId === 'btm') startVote();
+    else { G.lobby = 'btm'; activate('btm'); }
+    paint();
+    return;
+  }
 }
 
 function addKey(map, parent, label, x, y, z, w, h) {
@@ -219,16 +246,17 @@ function addKey(map, parent, label, x, y, z, w, h) {
   group.userData.api = api;
   parent.add(group);
   map.buttons.push(api);
-  keys.push({ api, label, down: false });
+  keys.push({ api, label, down: false, mapId: map.id });
   return api;
 }
 
-export function buildComputer() {
-  const map = MAPS.lobby;
+export function buildComputer(which, origin) {
+  const map = MAPS[which || 'lobby'];
   if (!map) return;
-  root = new T.Group();
-  root.position.set(-5.7, 0, 1.15);
-  root.rotation.y = Math.PI / 2;
+  const o = origin || { x: -5.7, z: 1.15, ry: Math.PI / 2 };
+  const root = new T.Group();
+  root.position.set(o.x, 0, o.z);
+  root.rotation.y = o.ry;
   map.group.add(root);
   const desk = new T.Mesh(GEO.box, lambertU(0x6b5340));
   desk.scale.set(2.15, 0.08, 1.15);
@@ -236,7 +264,7 @@ export function buildComputer() {
   desk.castShadow = true;
   desk.receiveShadow = true;
   root.add(desk);
-  map.colliders.push(boxCol(-5.7, 0.72, 1.15, 1.15, 0.08, 2.15, 0, 'wood'));
+  map.colliders.push(boxCol(o.x, 0.72, o.z, 1.2, 0.08, 2.2, 0, 'wood'));
   const crtBody = new T.Mesh(GEO.box, lambertU(0xd8c7a4));
   crtBody.scale.set(0.72, 0.58, 0.5);
   crtBody.position.set(-0.42, 1.12, -0.28);
@@ -251,7 +279,11 @@ export function buildComputer() {
   crtPlane.scale.set(0.5, 0.34, 1);
   crtPlane.position.set(-0.42, 1.15, -0.015);
   root.add(crtPlane);
-  crt = crtFace;
+  const preview = new T.Mesh(GEO.ball, lambertU(0x3dcc4a));
+  preview.scale.set(0.12, 0.12, 0.12);
+  preview.position.set(0.15, 1.15, -0.02);
+  root.add(preview);
+  previews.push(preview);
   const held = new T.Mesh(GEO.box, lambertU(0x2a2c28));
   held.scale.set(0.34, 0.24, 0.05);
   held.position.set(0.55, 0.98, -0.3);
@@ -270,7 +302,7 @@ export function buildComputer() {
   handPlane.scale.set(0.26, 0.15, 1);
   handPlane.position.set(0.55, 1.0, -0.27);
   root.add(handPlane);
-  hand = handFace;
+  screens.push({ crt: crtFace, hand: handFace });
   const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
   rows.forEach((row, ri) => {
     const width = 0.105;
@@ -290,14 +322,14 @@ export function buildComputer() {
     const row = Math.floor(i / 3);
     addKey(map, root, label, 0.52 + col * 0.16, 0.78, -0.02 + row * 0.1, 0.14, 0.08);
   });
-  map.colliders.push(boxCol(-5.98, 1.12, 1.57, 0.46, 0.56, 0.7, 0, 'metal'));
+  if ((which || 'lobby') === 'lobby') map.colliders.push(boxCol(-5.98, 1.12, 1.57, 0.46, 0.56, 0.7, 0, 'metal'));
   paint();
 }
 
 export function stepComputer(hands) {
-  if (!root || G.mapId !== 'lobby' || !hands) return;
-  root.updateMatrixWorld(true);
+  if (!hands || (G.mapId !== 'lobby' && G.mapId !== 'btm')) return;
   for (const key of keys) {
+    if (key.mapId !== G.mapId) continue;
     key.api.group.getWorldPosition(_hit);
     let pressed = false;
     for (const h of hands) {

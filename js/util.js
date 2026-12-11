@@ -148,10 +148,14 @@ export const GEO = {};
 export function initGeo() {
   GEO.box = new T.BoxGeometry(1, 1, 1);
   GEO.cyl = facet(new T.CylinderGeometry(1, 1, 1, 7));
-  GEO.limb = facet(new T.CylinderGeometry(1, 0.86, 1, 6));
+  GEO.limb = new T.CylinderGeometry(1, 0.92, 1, 20, 1);
+  GEO.limb.computeVertexNormals();
   GEO.ico = jitter(new T.IcosahedronGeometry(1, 1), 0.04, 3);
   GEO.ico0 = jitter(new T.IcosahedronGeometry(1, 0), 0.025, 9);
-  GEO.sphere = new T.SphereGeometry(1, 10, 8);
+  const smooth = QUEST ? [16, 12] : [20, 14];
+  GEO.sphere = new T.SphereGeometry(1, smooth[0], smooth[1]);
+  GEO.ball = new T.SphereGeometry(1, smooth[0], smooth[1]);
+  GEO.ball.computeVertexNormals();
   GEO.plane = new T.PlaneGeometry(1, 1);
 }
 

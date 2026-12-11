@@ -44,6 +44,22 @@ export const MONSTERS = {
     upper: 0.55, fore: 0.5, upperR: 0.044, foreR: 0.034,
     move: { mult: 1.08, maxSpeed: 6.2, vlim: 0.2, unstick: 0.46, handR: 0.058, body: 1 },
   },
+  stalker: {
+    id: 'stalker', name: 'The Stalker', ability: 'lunge',
+    blurb: 'Pale and quiet. Unlocks at level 80.',
+    skin: 0xd7d3cc, skinDark: 0xb7b2aa, belly: 0xc8c4bc, face: 0xf2efe8, claw: 0x6a6560,
+    scale: 1.04, bulk: 0.9, gut: 0.8, handScale: 1,
+    upper: 0.36, fore: 0.34, upperR: 0.046, foreR: 0.034,
+    move: { mult: 1.35, maxSpeed: 7.4, vlim: 0.22, unstick: 0.5, handR: 0.05, body: 0.92 },
+  },
+  colossus: {
+    id: 'colossus', name: 'The Colossus', ability: 'slam',
+    blurb: 'A heavy rounded hunter. Unlocks at level 100.',
+    skin: 0x241816, skinDark: 0x140e0c, belly: 0x3a2824, face: 0xc4b8a8, claw: 0x2a2420,
+    scale: 1.16, bulk: 1.2, gut: 1.05, handScale: 1.12,
+    upper: 0.4, fore: 0.36, upperR: 0.07, foreR: 0.052,
+    move: { mult: 1.7, maxSpeed: 5.4, vlim: 0.16, unstick: 0.5, handR: 0.07, body: 1.2 },
+  },
 };
 
 const SKIN = {
@@ -100,7 +116,7 @@ export function emptyBrk() {
 }
 
 function addBlob(parent, mat, sx, sy, sz, x, y, z) {
-  const m = new T.Mesh(GEO.ico, mat);
+  const m = new T.Mesh(GEO.ball, mat);
   m.scale.set(sx, sy, sz);
   m.position.set(x, y, z);
   m.castShadow = true;
@@ -224,16 +240,16 @@ function buildArm(av, side) {
 
 function buildMonkieHead(av) {
   const s = av.s;
-  const skull = new T.Mesh(GEO.ico, av.mats.skin);
+  const skull = new T.Mesh(GEO.ball, av.mats.skin);
   skull.scale.set(0.155 * s, 0.15 * s, 0.145 * s);
   skull.position.set(0, 0.02 * s, 0);
   skull.castShadow = true;
   av.head.add(skull);
-  const mask = new T.Mesh(GEO.ico, av.mats.face);
+  const mask = new T.Mesh(GEO.ball, av.mats.face);
   mask.scale.set(0.112 * s, 0.108 * s, 0.05 * s);
   mask.position.set(0, -0.008 * s, 0.095 * s);
   av.head.add(mask);
-  const muzzle = new T.Mesh(GEO.ico, av.mats.face);
+  const muzzle = new T.Mesh(GEO.ball, av.mats.face);
   muzzle.scale.set(0.055 * s, 0.038 * s, 0.042 * s);
   muzzle.position.set(0, -0.058 * s, 0.125 * s);
   av.head.add(muzzle);
@@ -363,6 +379,7 @@ export function buildAvatar(id, opts) {
   }
   av.body.add(av.pivot);
   av.mats.skin = lambertU(def.skin);
+  av.mats.skin.roughness = def.monkie ? 0.55 : 0.62;
   av.mats.skinD = lambertU(def.skinDark);
   av.mats.belly = lambertU(def.belly);
   av.mats.face = lambertU(def.face || def.belly);
@@ -449,9 +466,16 @@ export function detachAvatar(av) {
   for (const g of groups) if (g && g.parent) g.parent.remove(g);
 }
 
+function channel01(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 5 / 9;
+  if (n > 1.001) return Math.max(1, Math.min(9, Math.round(n))) / 9;
+  return Math.max(1, Math.min(9, Math.round(n * 9))) / 9;
+}
+
 export function applyBodyColor(av, rgb) {
   if (!av || !av.def || !av.def.monkie || !rgb) return;
-  const lin = new T.Color(rgb.r, rgb.g, rgb.b).convertSRGBToLinear();
+  const lin = new T.Color(channel01(rgb.r), channel01(rgb.g), channel01(rgb.b)).convertSRGBToLinear();
   av.mats.skin.color.copy(lin);
   av.mats.skinD.color.copy(lin).multiplyScalar(0.72);
   av.mats.claw.color.copy(lin).multiplyScalar(0.82);

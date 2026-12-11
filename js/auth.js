@@ -211,6 +211,16 @@ export function bootAuth(fast) {
       signInLocal(nameInput ? nameInput.value : 'Monkie');
     });
   }
+  const dev = document.getElementById('devBtn');
+  if (dev) dev.addEventListener('click', async () => {
+    const { loginDev, serverOn } = await import('./api.js');
+    if (!serverOn()) { if (note) note.textContent = 'Set ?api= to the worker URL first.'; return; }
+    const data = await loginDev(document.getElementById('devHandle').value, document.getElementById('devKey').value);
+    if (data && data.user) {
+      applyLocalName(data.user.name || data.user.handle);
+      show(false);
+    } else if (note) note.textContent = (data && data.error) || 'Dev sign-in failed.';
+  });
   if (nameInput && !nameInput.value) nameInput.value = profile.name && profile.name !== 'Guest' ? profile.name : 'Monkie';
   completeReturn();
   if (fast) {

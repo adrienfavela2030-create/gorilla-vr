@@ -1,4 +1,4 @@
-import { THREE, GEO, lambert, lambertU, metalMat, matMap, tiled, TEX, basic, srgb, UP } from './util.js';
+import { THREE, GEO, lambert, lambertU, metalMat, matMap, tiled, TEX, basic, srgb, canvasTex, UP } from './util.js';
 import { boxCol, cylCol } from './collision.js';
 import { makeProp } from './props.js';
 import { button, board } from './widgets.js';
@@ -339,6 +339,13 @@ function buildLobby() {
   // mannequin pad
   box(group, cols, 6.3, 0.12, -2.4, 1.4, 0.24, 1.4, MAT.concrete);
   map.mannequinAt = { x: 6.3, y: 0, z: -2.4 };
+  // dark steel beams
+  for (const x of [-6, 0, 6]) {
+    box(group, cols, x, 4.35, 0, 0.18, 0.18, 15, MAT.metalD, { shadow: false, col: false });
+  }
+  sign('BE THE MONSTER', 0, 2.2, 6.4, Math.PI);
+  travel(map, 'HUNT', 0, 1.15, 6.2, Math.PI, 'btm');
+  zone(map, -1.6, 1.6, 5.4, 7.2, 'btm');
   return map;
 }
 
@@ -440,6 +447,24 @@ function buildWarehouse() {
   map.digs.push({ x: 8, y: 0.2, z: -6, mesh: mound, hits: 0, done: false });
   travel(map, 'LOBBY', 0, 1.3, 13.3, 0, 'lobby');
   zone(map, -1.5, 1.5, 12.3, 15, 'lobby');
+  const rock = new T.Mesh(GEO.ico, lambertU(0x3a342e));
+  rock.scale.set(16, 3.2, 12);
+  rock.position.set(0, 8.6, 0);
+  group.add(rock);
+  const fork = new T.Group();
+  const bodyF = new T.Mesh(GEO.box, lambertU(0xd28a1e));
+  bodyF.scale.set(1.1, 0.7, 2.1);
+  bodyF.position.y = 0.55;
+  const mast = new T.Mesh(GEO.box, lambertU(0x2a2e32));
+  mast.scale.set(0.12, 1.6, 0.12);
+  mast.position.set(0, 1.1, 0.9);
+  const forks = new T.Mesh(GEO.box, lambertU(0x8a9096));
+  forks.scale.set(0.7, 0.06, 0.9);
+  forks.position.set(0, 0.2, 1.5);
+  fork.add(bodyF, mast, forks);
+  fork.position.set(-6, 0, 6);
+  group.add(fork);
+  cols.push(boxCol(-6, 0.6, 6, 1.2, 1.2, 2.2, 0, 'metal'));
   map.sun = sunLight(group);
   map.tick = () => {
     if (map.token && map.token.visible && G.player) {
@@ -731,10 +756,118 @@ function buildMines() {
   return map;
 }
 
+function voteScreen(map, slot, x, y, z, w, h) {
+  const face = canvasTex(512, 512, (g) => {
+    g.fillStyle = '#071008';
+    g.fillRect(0, 0, 512, 512);
+  });
+  const group = new T.Group();
+  const bezel = new T.Mesh(GEO.box, lambertU(0x14161a));
+  bezel.scale.set(w, h, 0.08);
+  const screen = new T.Mesh(GEO.plane, basic(0xffffff, { map: face.tex }));
+  screen.scale.set(w * 0.9, h * 0.82, 1);
+  screen.position.z = 0.05;
+  group.add(bezel, screen);
+  group.position.set(x, y, z);
+  map.group.add(group);
+  const paint = (title, lines) => {
+    face.redraw((g) => {
+      g.fillStyle = '#071008';
+      g.fillRect(0, 0, 512, 512);
+      g.fillStyle = '#e07a2f';
+      g.font = '700 42px monospace';
+      g.textAlign = 'center';
+      g.fillText(title, 256, 90);
+      g.fillStyle = '#79f26a';
+      g.font = '500 32px monospace';
+      (lines || []).forEach((line, i) => g.fillText(line, 256, 180 + i * 48));
+    });
+  };
+  if (slot < 4) {
+    const api = {
+      group,
+      on() { if (G.actions.voteSlot) G.actions.voteSlot(slot); },
+      setHover(on) { bezel.material.emissive.copy(srgb(on ? 0x6a3c28 : 0x000000)); },
+      setDim() {},
+      setLabel() {},
+    };
+    bezel.userData.api = api;
+    screen.userData.api = api;
+    map.buttons.push(api);
+  }
+  map.votePaint[slot] = paint;
+}
+
+function buildBtm() {
+  const group = new T.Group();
+  const cols = [];
+  const map = {
+    id: 'btm', label: 'BE THE MONSTER', group, colliders: cols, props: [], buttons: [], zones: [],
+    spawn: { x: 0, y: 0, z: 3.2, yaw: Math.PI },
+    fog: 0x3a4048, near: 6, far: 26, digs: [], votePaint: [],
+  };
+  box(group, cols, 0, -0.5, 0, 22, 1, 16, MAT.floor, { phys: 'concrete' });
+  roomWalls(group, cols, -10, 10, -7, 7, 4.6, MAT.concrete, {
+    s: { offset: 0, half: 1.3, top: 2.6 },
+  });
+  box(group, cols, 0, 4.8, 0, 20, 0.25, 14, MAT.concrete, { shadow: false });
+  for (const x of [-5, 5]) box(group, cols, x, 3.2, 0, 0.16, 3.2, 0.16, MAT.metalD, { col: false });
+  const rug = new T.Mesh(GEO.plane, MAT.rug);
+  rug.rotation.x = -Math.PI / 2;
+  rug.position.set(0, 0.02, 1.2);
+  rug.scale.set(5.2, 3.2, 1);
+  group.add(rug);
+  const colsL = [0xff5a5a, 0xffd27a, 0x7ad0ff, 0xb8e090];
+  colsL.forEach((c, i) => {
+    const bulb = new T.Mesh(GEO.sphere, new T.MeshBasicMaterial({ color: srgb(c) }));
+    bulb.scale.setScalar(0.04);
+    bulb.position.set(-2.2 + i * 1.4, 3.6, -6.4);
+    group.add(bulb);
+  });
+  const lamp = new T.PointLight(srgb(0xffb15e), 1.8, 9, 2);
+  lamp.position.set(7, 2.2, 2);
+  group.add(lamp);
+  tube(group, 0, 4.2, -2, 3, 'x');
+  voteScreen(map, 4, 0, 3.15, -6.55, 3.2, 0.7);
+  [-3.3, -1.1, 1.1, 3.3].forEach((x, i) => voteScreen(map, i, x, 1.7, -6.55, 1.7, 1.15));
+  travel(map, 'MAIN', 0, 1.2, 6.55, Math.PI, 'lobby');
+  zone(map, -1.5, 1.5, 5.6, 8, 'lobby');
+  map.sun = sunLight(group);
+  map.sun.intensity = 0.12;
+  return map;
+}
+
+function buildFacility() {
+  const group = new T.Group();
+  const cols = [];
+  const map = {
+    id: 'facility', label: 'Facility', group, colliders: cols, props: [], buttons: [], zones: [],
+    spawn: { x: 0, y: 0, z: 10, yaw: Math.PI },
+    fog: 0x2a1216, near: 4, far: 22, digs: [],
+  };
+  box(group, cols, 0, -0.5, 0, 8, 1, 28, MAT.tile, { phys: 'tile' });
+  roomWalls(group, cols, -3.5, 3.5, -12, 12, 3.6, MAT.concrete, {});
+  box(group, cols, 0, 3.8, 0, 7, 0.2, 24, MAT.concrete, { shadow: false });
+  for (let i = 0; i < 5; i++) {
+    const red = new T.PointLight(srgb(0xff2a2a), 1.3, 7, 2);
+    red.position.set((i % 2 ? 1 : -1) * 1.2, 2.4, -8 + i * 4);
+    group.add(red);
+    tube(group, 0, 3.3, -8 + i * 4, 2, 'x');
+  }
+  travel(map, 'LOBBY', 0, 1.2, 11.2, 0, 'btm');
+  zone(map, -1.2, 1.2, 10.4, 13, 'btm');
+  map.sun = sunLight(group);
+  map.sun.intensity = 0.04;
+  map.sun.color.copy(srgb(0xffb0b0));
+  return map;
+}
+
 export function buildMaps() {
   MAPS.lobby = buildLobby();
+  MAPS.btm = buildBtm();
   MAPS.warehouse = buildWarehouse();
   MAPS.backrooms = buildBackrooms();
+  MAPS.facility = buildFacility();
   MAPS.arena = buildArena();
   MAPS.mines = buildMines();
 }
@@ -763,6 +896,11 @@ export function activate(id) {
     G.player.vel.set(0, 0, 0);
     G.player.grounded = true;
     if (G.actions.afterTeleport) G.actions.afterTeleport();
+  }
+  if (id === 'btm' || id === 'lobby') {
+    const lobby = id === 'btm' ? 'btm' : 'main';
+    if (G.code && G.code !== 'public' && G.actions.retarget) G.actions.retarget(lobby);
+    else G.lobby = lobby;
   }
   if (G.toast && G.mode === 'play') G.toast(m.label);
   return m;

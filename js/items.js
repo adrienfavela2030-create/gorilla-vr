@@ -8,6 +8,7 @@ import { MAPS } from './maps.js';
 import { boxCol } from './collision.js';
 import { button } from './widgets.js';
 import { sfx } from './audio.js';
+import { serverOn, mineServer, shopServer } from './api.js';
 
 const T = THREE;
 const _p = new T.Vector3();
@@ -164,13 +165,32 @@ function removeItem(item) {
 function collectChunk(item) {
   const n = item.value || 12;
   removeItem(item);
-  addZolts(n, '+' + n + ' zolts');
+  if (serverOn()) {
+    mineServer().then((data) => {
+      if (!data || data.error) toast((data && data.error) || 'The server refused the ore.');
+      else toast('+' + n + ' zolts');
+    });
+  } else addZolts(n, '+' + n + ' zolts');
   sfx.tap('metal', 0.4, G.player ? G.player.pos : _p);
 }
 
 export function buy(id) {
   const spec = CATALOG[id];
   if (!spec) return false;
+  if (serverOn()) {
+    shopServer(id).then((data) => {
+      if (!data || data.error) toast((data && data.error) || 'The shop refused.');
+      else {
+        const p = G.player ? G.player.pos : _p.set(0, 0, 0);
+        const yaw = G.player ? G.player.yaw : 0;
+        const lx = 0.32;
+        const lz = 0.28;
+        spawnItem(id, p.x + lx * Math.cos(yaw) + lz * Math.sin(yaw), 0.5, p.z - lx * Math.sin(yaw) + lz * Math.cos(yaw), G.mapId || 'lobby');
+        toast(spec.name);
+      }
+    });
+    return true;
+  }
   if ((profile.zolts || 0) < spec.price) {
     toast('Need ' + spec.price + ' zolts. Yours stay on this device.');
     return false;
