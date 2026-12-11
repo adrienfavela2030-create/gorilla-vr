@@ -190,6 +190,8 @@ function cycleGore() {
 }
 
 export function buildWorldUI() {
+  // Name, color, and room codes are on the lobby computer. No panel hangs in front of the player.
+  return;
   const root = MAPS.lobby.uiRoot;
   const specs = [
     ['MONSTERS', -1.15, 1.42, () => showPanel('monsters')],
@@ -431,7 +433,8 @@ export function initDom() {
 export function updateUI(dt) {
   if (G.input.menu) {
     G.input.menu = false;
-    openModal(!$('modal').classList.contains('open'));
+    if (G.xr) toast('Use the lobby computer for your name, color, and room.');
+    else openModal(!$('modal').classList.contains('open'));
   }
   const meshes = uiList();
   let api = null;

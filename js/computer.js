@@ -219,19 +219,22 @@ function addKey(map, parent, label, x, y, z, w, h) {
   const mat = lambertU(0xd7d0c2);
   const body = new T.Mesh(GEO.box, mat);
   body.scale.set(w, 0.045, h);
-  const face = canvasTex(128, 64, (g) => {
+  const tw = 128;
+  const th = Math.max(32, Math.round(tw * (h / Math.max(w, 0.04))));
+  const face = canvasTex(tw, th, (g) => {
     g.fillStyle = '#e6e0d2';
-    g.fillRect(0, 0, 128, 64);
+    g.fillRect(0, 0, tw, th);
     g.fillStyle = '#1a1c16';
-    g.font = '700 22px Inter, sans-serif';
+    const px = Math.max(14, Math.floor(Math.min(tw, th) * 0.42));
+    g.font = '700 ' + px + 'px Inter, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(label, 64, 34);
+    g.fillText(label, tw / 2, th / 2);
   });
   const plane = new T.Mesh(GEO.plane, basic(0xffffff, { map: face.tex }));
   plane.rotation.x = -Math.PI / 2;
   plane.position.y = 0.024;
-  plane.scale.set(w * 0.86, h * 0.72, 1);
+  plane.scale.set(w * 0.82, h * 0.82, 1);
   group.add(body, plane);
   group.position.set(x, y, z);
   const api = {
@@ -276,7 +279,7 @@ export function buildComputer(which, origin) {
   root.add(bezel);
   const crtFace = canvasTex(1024, 512, () => {});
   const crtPlane = new T.Mesh(GEO.plane, basic(0xffffff, { map: crtFace.tex }));
-  crtPlane.scale.set(0.5, 0.34, 1);
+  crtPlane.scale.set(0.52, 0.26, 1);
   crtPlane.position.set(-0.42, 1.15, -0.015);
   root.add(crtPlane);
   const preview = new T.Mesh(GEO.ball, lambertU(0x3dcc4a));
@@ -299,7 +302,7 @@ export function buildComputer(which, origin) {
   root.add(led);
   const handFace = canvasTex(512, 320, () => {});
   const handPlane = new T.Mesh(GEO.plane, basic(0xffffff, { map: handFace.tex }));
-  handPlane.scale.set(0.26, 0.15, 1);
+  handPlane.scale.set(0.26, 0.1625, 1);
   handPlane.position.set(0.55, 1.0, -0.27);
   root.add(handPlane);
   screens.push({ crt: crtFace, hand: handFace });
@@ -335,7 +338,7 @@ export function stepComputer(hands) {
     for (const h of hands) {
       if (!h.active) continue;
       const d = h.vis.distanceTo(_hit);
-      if (d < 0.07 && h.vel.y < -0.35) pressed = true;
+      if (d < 0.1 && (h.vel.y < -0.25 || d < 0.055)) pressed = true;
     }
     if (pressed && !key.down) {
       key.down = true;

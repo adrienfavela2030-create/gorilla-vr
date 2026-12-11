@@ -30,14 +30,16 @@ export function button(label, w, h) {
   body.scale.set(w, h, 0.07);
   body.castShadow = true;
   body.receiveShadow = true;
-  const face = canvasTex(512, 256, (g) => paintPlate(g, 512, 256, label));
+  const tw = 512;
+  const th = Math.max(64, Math.round(tw * (h / w)));
+  const face = canvasTex(tw, th, (g) => paintPlate(g, tw, th, label));
   const plane = new T.Mesh(GEO.plane, basic(0xffffff, { map: face.tex }));
   plane.position.z = 0.037;
-  plane.scale.set(w * 0.94, h * 0.86, 1);
+  plane.scale.set(w * 0.9, h * 0.9, 1);
   group.add(body, plane);
   const api = {
     group, mesh: body, id: '',
-    setLabel(text, sub) { face.redraw((g) => paintPlate(g, 512, 256, text, sub)); },
+    setLabel(text, sub) { face.redraw((g) => paintPlate(g, tw, th, text, sub)); },
     setHover(on) { mat.emissive.copy(srgb(on ? 0x6a3c28 : 0x000000)); },
     setDim(on) { mat.color.copy(srgb(on ? 0x2a2c30 : 0x17191c)); },
   };
@@ -64,7 +66,9 @@ function wrap(ctx, text, x, y, maxW, lineH) {
 }
 
 export function board(title, lines, w, h) {
-  const face = canvasTex(1024, 1024, (g) => paintBoard(g, title, lines));
+  const tw = 1024;
+  const th = Math.max(128, Math.round(tw * (h / w)));
+  const face = canvasTex(tw, th, (g) => paintBoard(g, title, lines, tw, th));
   const group = new T.Group();
   const frame = new T.Mesh(GEO.box, lambertU(0x101114));
   frame.scale.set(w + 0.08, h + 0.08, 0.05);
@@ -74,39 +78,45 @@ export function board(title, lines, w, h) {
   group.add(frame, mesh);
   return {
     group,
-    set(title2, lines2) { face.redraw((g) => paintBoard(g, title2, lines2)); },
+    set(title2, lines2) { face.redraw((g) => paintBoard(g, title2, lines2, tw, th)); },
   };
 }
 
-function paintBoard(g, title, lines) {
-  g.clearRect(0, 0, 1024, 1024);
+function paintBoard(g, title, lines, tw, th) {
+  tw = tw || 1024;
+  th = th || 1024;
+  g.clearRect(0, 0, tw, th);
   g.fillStyle = '#121418';
-  g.fillRect(0, 0, 1024, 1024);
+  g.fillRect(0, 0, tw, th);
   g.fillStyle = '#f2eee6';
   g.textAlign = 'left';
   g.textBaseline = 'top';
-  g.font = '700 64px Inter, sans-serif';
-  g.fillText(title, 56, 48);
+  const titlePx = Math.max(28, Math.floor(th * 0.12));
+  g.font = '700 ' + titlePx + 'px Inter, sans-serif';
+  g.fillText(title, 40, Math.floor(th * 0.06));
   g.fillStyle = '#8d2a2c';
-  g.fillRect(56, 130, 280, 8);
-  g.font = '500 36px Inter, sans-serif';
+  g.fillRect(40, Math.floor(th * 0.22), Math.floor(tw * 0.28), Math.max(4, th * 0.012));
+  const bodyPx = Math.max(18, Math.floor(th * 0.07));
+  g.font = '500 ' + bodyPx + 'px Inter, sans-serif';
   g.fillStyle = '#e6e0d4';
-  let y = 170;
+  let y = Math.floor(th * 0.3);
   for (const line of lines) {
-    y = wrap(g, line, 56, y, 910, 48);
-    y += 10;
+    y = wrap(g, line, 40, y, tw - 80, bodyPx + 10);
+    y += 8;
   }
 }
 
 export function screen(w, h) {
-  const face = canvasTex(1024, 512, (g) => {
+  const tw = 1024;
+  const th = Math.max(128, Math.round(tw * (h / w)));
+  const face = canvasTex(tw, th, (g) => {
     g.fillStyle = '#101114';
-    g.fillRect(0, 0, 1024, 512);
+    g.fillRect(0, 0, tw, th);
   });
   const mesh = new T.Mesh(GEO.plane, basic(0xffffff, { map: face.tex }));
   mesh.scale.set(w, h, 1);
   return {
     mesh,
-    paint(fn) { face.redraw((g) => { g.clearRect(0, 0, 1024, 512); fn(g); }); },
+    paint(fn) { face.redraw((g) => { g.clearRect(0, 0, tw, th); fn(g); }); },
   };
 }

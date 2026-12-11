@@ -757,15 +757,19 @@ function buildMines() {
 }
 
 function voteScreen(map, slot, x, y, z, w, h) {
-  const face = canvasTex(512, 512, (g) => {
+  const sw = w * 0.9;
+  const sh = h * 0.82;
+  const tw = 768;
+  const th = Math.max(160, Math.round(tw * (sh / sw)));
+  const face = canvasTex(tw, th, (g) => {
     g.fillStyle = '#071008';
-    g.fillRect(0, 0, 512, 512);
+    g.fillRect(0, 0, tw, th);
   });
   const group = new T.Group();
   const bezel = new T.Mesh(GEO.box, lambertU(0x14161a));
   bezel.scale.set(w, h, 0.08);
   const screen = new T.Mesh(GEO.plane, basic(0xffffff, { map: face.tex }));
-  screen.scale.set(w * 0.9, h * 0.82, 1);
+  screen.scale.set(sw, sh, 1);
   screen.position.z = 0.05;
   group.add(bezel, screen);
   group.position.set(x, y, z);
@@ -773,14 +777,15 @@ function voteScreen(map, slot, x, y, z, w, h) {
   const paint = (title, lines) => {
     face.redraw((g) => {
       g.fillStyle = '#071008';
-      g.fillRect(0, 0, 512, 512);
+      g.fillRect(0, 0, tw, th);
       g.fillStyle = '#e07a2f';
-      g.font = '700 42px monospace';
+      g.font = '700 ' + Math.floor(th * 0.12) + 'px monospace';
       g.textAlign = 'center';
-      g.fillText(title, 256, 90);
+      g.textBaseline = 'top';
+      g.fillText(title, tw / 2, Math.floor(th * 0.1));
       g.fillStyle = '#79f26a';
-      g.font = '500 32px monospace';
-      (lines || []).forEach((line, i) => g.fillText(line, 256, 180 + i * 48));
+      g.font = '500 ' + Math.floor(th * 0.08) + 'px monospace';
+      (lines || []).forEach((line, i) => g.fillText(line, tw / 2, Math.floor(th * 0.32) + i * Math.floor(th * 0.12)));
     });
   };
   if (slot < 4) {
@@ -862,6 +867,72 @@ function buildFacility() {
   return map;
 }
 
+function prop(group, cols, x, y, z, w, h, d, hex, phys) {
+  const mesh = new T.Mesh(GEO.box, lambertU(hex));
+  mesh.position.set(x, y, z);
+  mesh.scale.set(w, h, d);
+  mesh.castShadow = false;
+  group.add(mesh);
+  cols.push(boxCol(x, y, z, w, h, d, 0, phys || 'concrete'));
+}
+
+function pipe(group, x, y, z, len, axis) {
+  const mesh = new T.Mesh(GEO.cyl, lambertU(0x8d9398));
+  mesh.position.set(x, y, z);
+  mesh.scale.set(0.05, len, 0.05);
+  if (axis === 'x') mesh.rotation.z = Math.PI / 2;
+  if (axis === 'z') mesh.rotation.x = Math.PI / 2;
+  mesh.castShadow = false;
+  group.add(mesh);
+}
+
+function dressMap(map) {
+  const g = map.group;
+  const c = map.colliders;
+  const id = map.id;
+  if (id === 'lobby') {
+    prop(g, c, -3.4, 0.35, -2.4, 0.7, 0.7, 0.7, 0x6a4a32, 'wood');
+    prop(g, c, -3.7, 1.05, -2.4, 0.5, 0.5, 0.5, 0x5c4030, 'wood');
+    prop(g, c, 2.6, 0.95, -3.6, 1.8, 1.9, 0.4, 0x34383e, 'metal');
+    prop(g, c, 4.6, 0.28, 1.4, 1.2, 0.56, 0.48, 0x6b5344, 'wood');
+    pipe(g, 0, 3.7, -5.5, 8, 'x');
+    pipe(g, -7.2, 1.6, 3.2, 3.2, 'y');
+    for (let i = 0; i < 6; i++) prop(g, c, -7.5 + i * 0.55, 0.45, 5.4, 0.06, 0.9, 0.06, 0x2c3136, 'metal');
+    const lamp = new T.PointLight(srgb(0xffc48a), 0.7, 9, 2);
+    lamp.position.set(-1.5, 2.6, 0.5);
+    g.add(lamp);
+  } else if (id === 'btm') {
+    prop(g, c, -4.2, 0.4, 1.2, 1.4, 0.8, 0.6, 0x2a2428, 'wood');
+    prop(g, c, 3.6, 0.45, -1.5, 0.8, 0.9, 0.8, 0x3a3030, 'wood');
+    prop(g, c, -2.2, 1.1, -4.2, 2.2, 0.12, 0.5, 0x1c1e22, 'metal');
+    pipe(g, 0, 3.4, -2, 7, 'x');
+    const warm = new T.PointLight(srgb(0xffb080), 0.9, 10, 2);
+    warm.position.set(0, 2.8, 1);
+    g.add(warm);
+  } else if (id === 'backrooms') {
+    prop(g, c, 2, 0.45, -2, 0.9, 0.9, 0.9, 0xc2a15a, 'wood');
+    prop(g, c, -3, 0.3, 3, 1.4, 0.6, 0.5, 0xb8964e, 'wood');
+    pipe(g, 0, 2.6, 0, 6, 'x');
+  } else if (id === 'warehouse') {
+    prop(g, c, -4, 0.6, 2, 1.2, 1.2, 1.2, 0x6a4e34, 'wood');
+    prop(g, c, -4, 1.8, 2, 1.1, 1.1, 1.1, 0x5c432c, 'wood');
+    prop(g, c, 5, 0.4, -3, 2.4, 0.8, 0.8, 0x3e444c, 'metal');
+    pipe(g, 0, 4.2, 4, 10, 'x');
+  } else if (id === 'facility') {
+    prop(g, c, -3, 0.9, 2, 1.6, 1.8, 0.45, 0x2e343c, 'metal');
+    prop(g, c, 3.2, 0.35, -2, 0.7, 0.7, 0.7, 0x4a4038, 'concrete');
+    pipe(g, 2, 2.4, -4, 4, 'y');
+  } else if (id === 'arena') {
+    prop(g, c, -6, 0.5, -5, 1, 1, 1, 0x3a3030, 'concrete');
+    prop(g, c, 6, 0.4, 5, 1.4, 0.8, 0.6, 0x2c2828, 'metal');
+    for (let i = 0; i < 4; i++) prop(g, c, -5 + i * 3.2, 0.55, 7.2, 0.08, 1.1, 0.08, 0x24282c, 'metal');
+  } else if (id === 'mines') {
+    prop(g, c, -2.2, 0.4, 1, 0.8, 0.8, 0.8, 0x3a342e, 'concrete');
+    prop(g, c, 2.4, 0.25, -1.2, 1.2, 0.5, 0.7, 0x2a2622, 'wood');
+    pipe(g, -1, 1.8, 2, 2.4, 'z');
+  }
+}
+
 export function buildMaps() {
   MAPS.lobby = buildLobby();
   MAPS.btm = buildBtm();
@@ -870,6 +941,7 @@ export function buildMaps() {
   MAPS.facility = buildFacility();
   MAPS.arena = buildArena();
   MAPS.mines = buildMines();
+  for (const id of Object.keys(MAPS)) if (MAPS[id] && MAPS[id].group) dressMap(MAPS[id]);
 }
 
 export function activate(id) {

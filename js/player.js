@@ -41,6 +41,7 @@ const hist = [0, 1, 2, 3, 4].map(() => new T.Vector3());
 const histDt = [0, 0, 0, 0, 0];
 let histN = 0;
 let player = null;
+let xrInject = null;
 
 const _a = new T.Vector3();
 const _b = new T.Vector3();
@@ -102,6 +103,13 @@ function desktopTarget(hand, pad, out) {
 
 export function drive(lx, ly, rx, ry) {
   pads[0].x = lx; pads[0].y = ly; pads[1].x = rx; pads[1].y = ry;
+}
+
+// Headset test hook. Poses are in floor space, the same frame the Quest grip reports.
+export function injectXR(poses) {
+  G.xr = true;
+  xrInject = poses;
+  if (G.camera && G.camera.position.y < 0.9) G.camera.position.y = 1.6;
 }
 export function setGrip(i, v) { pads[i].grip = !!v; }
 export function toggleGrip(i) { pads[i].grip = !pads[i].grip; return pads[i].grip; }
@@ -233,8 +241,8 @@ function physics(dt) {
 
   const m = metrics();
   player.metrics = m;
-  const natural = player.avatar.def.monkie ? 1.22 : 1.65;
-  const maxArm = (G.xr ? Math.max(natural, 1.45) : natural) * Math.max(0.85, m.armScale);
+    const natural = player.avatar.def.monkie ? 1.22 : 1.65;
+    const maxArm = (G.xr ? Math.max(natural, 1.7) : natural) * Math.max(0.85, m.armScale);
   localToWorld(_h.set(0, m.eyeY, 0.02), _h);
   _move.set(0, 0, 0);
   let nc = 0;
@@ -267,8 +275,10 @@ function physics(dt) {
     }
     if (!h.touch) {
       _dest.copy(h.target);
+      // The Quest grip sits in the handle. The palm is a little lower, which is what hits the floor.
+      if (G.xr) _dest.y -= 0.09;
       _dest.y -= 2 * GRAV * dt * dt;
-      const sw = sweep(h.last, _dest, handR);
+      const sw = sweep(h.last, _dest, G.xr ? Math.max(handR, 0.09) : handR);
       if (sw.hit) {
         h.touch = true;
         h.pin.copy(sw.point);
@@ -319,8 +329,14 @@ function physics(dt) {
 
   const was = player.grounded;
   player.grounded = player.fly ? false : grounded;
+  const carry = nc === 0 && player.vel.length() > 1.6;
+  if (carry && grounded && !player.fly) {
+    player.pos.y += 0.08;
+    player.grounded = false;
+    grounded = false;
+  }
   if (grounded && !player.fly) {
-    const f = Math.exp(-8 * dt);
+    const f = Math.exp(-3.2 * dt);
     player.vel.x *= f;
     player.vel.z *= f;
     if (player.vel.y < 0) player.vel.y = 0;
@@ -488,6 +504,92 @@ function tryGrab(h, cands, sawOn) {
   }
 }
 
+let selfHold = null;
+const veinMeshes = [];
+
+function ensureVeins() {
+  if (veinMeshes.length || !G.scene) return;
+  for (let i = 0; i < 4; i++) {
+    const m = new T.Mesh(GEO.box, new T.MeshStandardMaterial({ color: srgbVein(), roughness: 0.45 }));
+    m.visible = false;
+    m.frustumCulled = false;
+    G.scene.add(m);
+    veinMeshes.push(m);
+  }
+}
+
+function srgbVein() {
+  return new T.Color(0x6a1020).convertSRGBToLinear();
+}
+
+function hideVeins() {
+  for (const m of veinMeshes) m.visible = false;
+}
+
+function showVeins(a, b) {
+  ensureVeins();
+  const level = goreLevel();
+  const n = level === 'on' ? 4 : level === 'low' ? 2 : 0;
+  const len = Math.max(0.05, a.distanceTo(b));
+  for (let i = 0; i < veinMeshes.length; i++) {
+    const m = veinMeshes[i];
+    if (i >= n) { m.visible = false; continue; }
+    m.visible = true;
+    m.position.copy(a).lerp(b, (i + 1) / (n + 1));
+    const spread = (i - (n - 1) / 2) * 0.015;
+    m.position.x += spread;
+    m.scale.set(0.012, len * 0.22, 0.012);
+    m.lookAt(b);
+    m.rotateX(Math.PI / 2);
+  }
+}
+
+function stepSelfRip() {
+  if (!player || !player.avatar || (G.roomMode !== 'monster' && !G.matchGore)) {
+    selfHold = null;
+    hideVeins();
+    return;
+  }
+  const av = player.avatar;
+  if (!selfHold) {
+    hideVeins();
+    for (const h of hands) {
+      if (h.grip < 0.55 || h.hold || !h.active) continue;
+      const side = h.index === 0 ? 'R' : 'L';
+      if (av.rip['arm' + side] || av.rip['fore' + side] || av.rip['hand' + side]) continue;
+      const wrist = av.pts['wr' + side];
+      const fore = av.pts['fa' + side];
+      if (!wrist || !fore) continue;
+      const dW = h.vis.distanceTo(wrist);
+      const dF = h.vis.distanceTo(fore);
+      if (dW > 0.22 && dF > 0.22) continue;
+      const part = dW <= dF ? ('hand' + side) : ('fore' + side);
+      const origin = av.pts['sh' + side];
+      if (!origin) continue;
+      selfHold = { hand: h, part, origin: origin.clone(), start: h.vis.distanceTo(origin) };
+      sfx.tap('flesh', 0.5, h.vis);
+      break;
+    }
+    return;
+  }
+  const h = selfHold.hand;
+  if (h.grip < 0.45) {
+    selfHold = null;
+    hideVeins();
+    return;
+  }
+  const dist = h.vis.distanceTo(selfHold.origin);
+  const pull = dist - selfHold.start;
+  showVeins(selfHold.origin, h.vis);
+  if (pull > 0.34 || (h.vel.length() > 2.2 && pull > 0.12)) {
+    const part = selfHold.part;
+    selfHold = null;
+    hideVeins();
+    sfx.crack(h.vis);
+    wound(part);
+  }
+}
+
 export function resolveHands() {
   const sawOn = player.sawOn && player.monsterId === 'chainsaw';
   const cands = grabCandidates();
@@ -521,7 +623,7 @@ export function resolveHands() {
         h.hold.item.held = { pos: h.vis, vel: h.vel, hand: h };
       }
     } else if (h.grip > 0.55 && h.active) tryGrab(h, cands, sawOn);
-    else if (!h.hold && h.vel.length() > 1.6) {
+    else if (!h.hold && h.vel.length() > 1.6 && !selfHold) {
       const prop = nearestProp(h.vis, 0.02);
       if (prop && !prop.held) {
         _f.copy(h.vel);
@@ -530,6 +632,7 @@ export function resolveHands() {
       }
     }
   }
+  stepSelfRip();
   if (sawOn && player.ripCd <= 0) {
     localToWorld(_h.set(0, player.metrics.eyeY, 0.05), _h);
     for (let i = 0; i < cands.length; i++) {
@@ -620,24 +723,41 @@ export function useAbility() {
   } else if (id === 'digger') swingShovel(true);
 }
 
+function readPose(obj, outPos, outQuat) {
+  if (!obj || !obj.matrix) return false;
+  outPos.setFromMatrixPosition(obj.matrix);
+  outQuat.setFromRotationMatrix(obj.matrix);
+  // An untouched controller stays at the identity. A real Quest pose does not.
+  return outPos.lengthSq() > 1e-4;
+}
+
 function pollXR() {
   G.input.triggerEdge[0] = false;
   G.input.triggerEdge[1] = false;
-  const session = G.renderer.xr.getSession && G.renderer.xr.getSession();
-  if (!session) return;
-  const grips = G.controllers.grips;
-  for (const h of hands) {
-    const g = grips.find((gr) => gr.userData.handedness === h.xr && gr.userData.connected);
-    h.active = !!g;
-    if (g) {
-      h.local.copy(g.position);
-      h.localQuat.copy(g.quaternion);
+  if (xrInject) {
+    for (let i = 0; i < hands.length; i++) {
+      const p = xrInject[i];
+      const h = hands[i];
+      h.active = !!p;
+      if (!p) continue;
+      h.local.set(p.x, p.y, p.z);
+      if (p.grip != null) h.grip = p.grip;
     }
+    return;
+  }
+  const session = G.renderer.xr.getSession && G.renderer.xr.getSession();
+  if (!session) {
+    for (const h of hands) h.active = false;
+    return;
+  }
+  const grips = (G.controllers && G.controllers.grips) || [];
+  for (const h of hands) {
+    const g = grips.find((gr) => gr.userData.handedness === h.xr) || grips[h.index];
+    h.active = readPose(g, h.local, h.localQuat);
   }
   for (const src of session.inputSources) {
     const h = hands.find((x) => x.xr === src.handedness);
     if (!h) continue;
-    h.active = true;
     const gp = src.gamepad;
     if (gp) {
       const trig = gp.buttons[0] ? gp.buttons[0].value : 0;
