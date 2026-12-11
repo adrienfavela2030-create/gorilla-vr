@@ -2,9 +2,9 @@
 
 A WebXR monkie. You move by pushing the world with your hands. There is no joystick walk.
 
-**Play:** https://cdn.jsdelivr.net/gh/adrienfavela2030-create/gorilla-vr@19973d87553819ea2211b7acafa79c03885bb4f1/index.html
+**Play on a Quest:** https://cdn.jsdelivr.net/gh/adrienfavela2030-create/gorilla-vr@e35f856/index.html
 
-That commit link is the build that is actually SHUSH. The `/main/` addresses on raw.githack and jsDelivr were still serving a cached older page when this was published. GitHub Pages at https://adrienfavela2030-create.github.io/gorilla-vr/ is not turned on: the token available here got HTTP 403, `Resource not accessible by integration`, from the Pages API.
+Desktop tests add `?dev=1`. GitHub Pages is still off: the Pages API returned 403 from this environment.
 
 The entry point is `index.html` at the repo root. Styles and modules use relative paths, so the same files work at the site root, under `/gorilla-vr/`, and under a branch path on raw.githack. It loads three.js r128 and PeerJS from public CDNs. It is a static site: no build step and no account server.
 
