@@ -1,4 +1,5 @@
 import { THREE, GEO, lambertU, basic, srgb, TEX } from './util.js';
+import { limbGroup, attachStump } from './monkie_model.js';
 import { G } from './state.js';
 import { groundHeight, probe } from './collision.js';
 import { sfx } from './audio.js';
@@ -78,7 +79,12 @@ function spawnDecal(x, z) {
 
 function mark(av, part) {
   if (part === 'head') av.rip.head = true;
-  else if (part === 'armL' || part === 'armR') {
+  else if (part === 'foreL' || part === 'foreR') {
+    const s = part.endsWith('L') ? 'L' : 'R';
+    av.rip['fore' + s] = true;
+    av.rip['hand' + s] = true;
+    for (let i = 0; i < 5; i++) av.rip['f' + s + i] = true;
+  } else if (part === 'armL' || part === 'armR') {
     const s = part.endsWith('L') ? 'L' : 'R';
     av.rip['arm' + s] = true;
     av.rip['hand' + s] = true;
@@ -93,9 +99,13 @@ function mark(av, part) {
 function spawnDebris(av, part, pos, dir) {
   const g = new T.Group();
   const level = goreLevel();
+  const skinned = limbGroup(av, part);
+  if (skinned) g.add(skinned);
   const skin = av.mats.skin;
   let len = 0.1;
-  if (part === 'head') {
+  if (skinned) {
+    len = part === 'head' ? 0.16 : part.indexOf('arm') === 0 ? 0.4 : 0.16;
+  } else if (part === 'head') {
     len = 0.16;
     const head = new T.Mesh(GEO.ico, skin);
     head.scale.setScalar(0.1 * av.s);
@@ -157,6 +167,7 @@ function spawnDebris(av, part, pos, dir) {
 
 export function rip(av, part, pos, dir) {
   mark(av, part);
+  attachStump(av, part, goreLevel());
   const level = goreLevel();
   if (level === 'off') {
     puff(pos, 'dust', 8, 1.5, 0.4);

@@ -400,8 +400,10 @@ function already(av, part) {
   if (!part) return true;
   if (part === 'head') return av.rip.head;
   if (part === 'armL' || part === 'armR') return av.rip[part];
-  if (part === 'handL') return av.rip.handL || av.rip.armL;
-  if (part === 'handR') return av.rip.handR || av.rip.armR;
+  if (part === 'foreL') return av.rip.foreL || av.rip.armL;
+  if (part === 'foreR') return av.rip.foreR || av.rip.armR;
+  if (part === 'handL') return av.rip.handL || av.rip.armL || av.rip.foreL;
+  if (part === 'handR') return av.rip.handR || av.rip.armR || av.rip.foreR;
   return !!av.rip[part];
 }
 

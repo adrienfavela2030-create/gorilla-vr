@@ -1,4 +1,5 @@
 import { THREE, GEO, lambertU, srgb, span, ik, UP, clamp, basic } from './util.js';
+import { attachMonkie, setMonkieFur, poseMonkie, clearMonkieGore, restyleMonkie } from './monkie_model.js';
 
 const T = THREE;
 
@@ -107,7 +108,7 @@ export function plantQuat(normal, fingerHint, out) {
 }
 
 export function emptyRip() {
-  const r = { head: false, armL: false, armR: false, handL: false, handR: false };
+  const r = { head: false, armL: false, armR: false, foreL: false, foreR: false, handL: false, handR: false };
   for (let i = 0; i < 5; i++) { r['fL' + i] = false; r['fR' + i] = false; }
   return r;
 }
@@ -385,7 +386,7 @@ export function buildAvatar(id, opts) {
   av.mats.face = lambertU(def.face || def.belly);
   av.mats.claw = lambertU(def.claw);
   const bulk = def.bulk || 1;
-  // Compact torso under the head. No hips and no legs.
+  // Compact torso under the head. No hips and no legs. A loaded monkie mesh hides these.
   if (def.monkie) {
     addBlob(av.pivot, av.mats.skin, 0.15 * s, 0.16 * s, 0.11 * s, 0, -0.02 * s, 0.01 * s);
     const patch = new T.Mesh(GEO.ico, av.mats.belly);
@@ -449,6 +450,7 @@ export function buildAvatar(id, opts) {
   av.out.position.set(0, 0.95 * s, 0);
   av.out.visible = false;
   av.pivot.add(av.out);
+  if (def.monkie) attachMonkie(av);
   restyle(av, 'on');
   return av;
 }
@@ -479,6 +481,7 @@ export function applyBodyColor(av, rgb) {
   av.mats.skin.color.copy(lin);
   av.mats.skinD.color.copy(lin).multiplyScalar(0.72);
   av.mats.claw.color.copy(lin).multiplyScalar(0.82);
+  setMonkieFur(av, lin);
 }
 
 export function applyCosmetic(av, cos) {
@@ -509,11 +512,13 @@ export function restyle(av, level) {
     p.cap.visible = !gory;
     for (const v of p.veins) v.visible = level === 'on';
   }
+  restyleMonkie(av, level);
 }
 
 export function clearDamage(av) {
   for (const k of Object.keys(av.rip)) av.rip[k] = false;
   for (const k of Object.keys(av.brk)) av.brk[k] = false;
+  clearMonkieGore(av);
 }
 
 export function packGore(av) {
@@ -524,6 +529,7 @@ export function packGore(av) {
   }
   return {
     h: av.rip.head ? 1 : 0, aL: av.rip.armL ? 1 : 0, aR: av.rip.armR ? 1 : 0,
+    fAL: av.rip.foreL ? 1 : 0, fAR: av.rip.foreR ? 1 : 0,
     hL: av.rip.handL ? 1 : 0, hR: av.rip.handR ? 1 : 0, fL, fR,
     bAL: av.brk.armL ? 1 : 0, bAR: av.brk.armR ? 1 : 0,
     bHL: av.brk.handL ? 1 : 0, bHR: av.brk.handR ? 1 : 0,
@@ -535,6 +541,8 @@ export function applyPack(av, g) {
   av.rip.head = !!g.h;
   av.rip.armL = !!g.aL;
   av.rip.armR = !!g.aR;
+  av.rip.foreL = !!g.fAL;
+  av.rip.foreR = !!g.fAR;
   av.rip.handL = !!g.hL;
   av.rip.handR = !!g.hR;
   for (let i = 0; i < 5; i++) {
@@ -587,13 +595,18 @@ export function poseAvatar(av, spec) {
     const shoulderX = av.def.monkie ? 0.16 : 0.22;
     sh.set(side * shoulderX * s * bulk, av.def.monkie ? 0.02 * s : 0.05 * s, 0);
     av.pivot.localToWorld(sh);
-    const L1 = av.def.upper * s;
-    const L2 = av.def.fore * s;
+    let L1 = av.def.upper * s;
+    let L2 = av.def.fore * s;
+    if (av.rig && av.rig.bones['shoulder.' + sideName]) {
+      av.rig.bones['shoulder.' + sideName].getWorldPosition(sh);
+      L1 = av.rig.lenUpper;
+      L2 = av.rig.lenFore;
+    }
     const ripped = av.rip['arm' + sideName];
     const handGone = ripped || av.rip['hand' + sideName];
     const broken = av.brk['arm' + sideName];
-    arm.group.visible = !ripped;
-    av.stub['arm' + sideName].visible = ripped;
+    arm.group.visible = !ripped && !av.rig;
+    av.stub['arm' + sideName].visible = ripped && !av.rig;
     if (!ripped) {
       const elbow = av.v.el;
       const wrist = av.v.wr;
@@ -649,6 +662,7 @@ export function poseAvatar(av, spec) {
   av.head.getWorldPosition(av.pts.head);
   av.pts.neck.copy(av.pts.head);
   av.pts.neck.y -= 0.12 * s;
+  if (av.rig) poseMonkie(av, spec);
   av.body.updateMatrixWorld(true);
   for (const sideName of ['L', 'R']) {
     const arm = av.arm[sideName];

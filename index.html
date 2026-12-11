@@ -181,15 +181,25 @@
     var three = document.createElement('script');
     three.src = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
     three.onload = function () {
-      var peer = document.createElement('script');
-      peer.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-      peer.onload = function () {
-        var mod = document.createElement('script');
-        mod.type = 'module';
-        mod.src = 'js/main.js';
-        document.body.appendChild(mod);
+      var gltf = document.createElement('script');
+      gltf.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js';
+      gltf.onload = function () {
+        var skel = document.createElement('script');
+        skel.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js';
+        skel.onload = function () {
+          var peer = document.createElement('script');
+          peer.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+          peer.onload = function () {
+            var mod = document.createElement('script');
+            mod.type = 'module';
+            mod.src = 'js/main.js';
+            document.body.appendChild(mod);
+          };
+          document.body.appendChild(peer);
+        };
+        document.body.appendChild(skel);
       };
-      document.body.appendChild(peer);
+      document.body.appendChild(gltf);
     };
     document.body.appendChild(three);
   }

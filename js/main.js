@@ -5,7 +5,8 @@ import { G } from './state.js';
 import { load, save, profile, visit, isUnlocked } from './profile.js';
 import { bootAuth, authBlocking } from './auth.js';
 import { initMapMats, buildMaps, activate, tickMaps, MAPS } from './maps.js';
-import { createPlayer, simulate, resolveHands, useAbility, posePlayer, updateCamera, tickMannequin, drive, setGrip, debugDump, debugRipNpc, equip, respawn, playerHands } from './player.js';
+import { createPlayer, simulate, resolveHands, useAbility, posePlayer, updateCamera, tickMannequin, drive, setGrip, debugDump, debugRipNpc, equip, respawn, playerHands, wound } from './player.js';
+import { ensureMonkieLoad, monkieLoaded } from './monkie_model.js';
 import { spawnDummies, stepNpcs, poseNpcs } from './npcs.js';
 import { stepProps } from './props.js';
 import { initFx, stepFx } from './gore.js';
@@ -98,7 +99,8 @@ let cineT = 0;
 let saveT = 0;
 
 function queueJobs() {
-  jobs.push(() => { initGeo(); initTex(); initMapMats(); });
+  jobs.push(() => { initGeo(); initTex(); initMapMats(); ensureMonkieLoad(); });
+  jobs.push(() => { if (!monkieLoaded()) job--; });
   jobs.push(() => buildMaps());
   jobs.push(() => createPlayer());
   jobs.push(() => spawnDummies());
@@ -308,6 +310,7 @@ function boot() {
     setGrip,
     dump: debugDump,
     rip(i, part) { return debugRipNpc(i, part); },
+    wound(part) { return wound(part || 'armL'); },
     respawn,
     tp(x, y, z, yaw) {
       G.player.pos.set(x, y, z);

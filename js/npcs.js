@@ -248,7 +248,10 @@ export function grabCandidates() {
     if (!a.rip.head) out.push({ npc: n, part: 'head', pos: a.pts.head, r: 0.16, anchor: 'neck', kind: 'head' });
     for (const side of ['L', 'R']) {
       if (!a.rip['arm' + side]) {
-        out.push({ npc: n, part: 'arm' + side, pos: a.pts['fa' + side], r: 0.12, anchor: 'sh' + side, kind: 'arm', side });
+        if (a.def.monkie && !a.rip['fore' + side]) {
+          out.push({ npc: n, part: 'fore' + side, pos: a.pts['fa' + side], r: 0.1, anchor: 'el' + side, kind: 'fore', side });
+        }
+        out.push({ npc: n, part: 'arm' + side, pos: a.def.monkie ? a.pts['el' + side] : a.pts['fa' + side], r: 0.12, anchor: 'sh' + side, kind: 'arm', side });
         if (!a.rip['hand' + side]) {
           out.push({ npc: n, part: 'hand' + side, pos: a.pts['wr' + side], r: 0.11, anchor: 'el' + side, kind: 'hand', side });
           for (let i = 0; i < 5; i++) {
@@ -266,7 +269,7 @@ export function grabCandidates() {
   return out;
 }
 
-const REACH = { finger: 0.2, hand: 0.34, arm: 0.42, head: 0.28 };
+const REACH = { finger: 0.2, hand: 0.34, fore: 0.38, arm: 0.42, head: 0.28 };
 
 export function ripDistance(kind) {
   return REACH[kind] || 0.3;
