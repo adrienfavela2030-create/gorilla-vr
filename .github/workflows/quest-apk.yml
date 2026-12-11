@@ -1,0 +1,242 @@
+name: Quest APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "native/**"
+      - ".github/workflows/quest-apk.yml"
+      - "server/**"
+  pull_request:
+    paths:
+      - "native/**"
+      - ".github/workflows/quest-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platform-tools" "platforms;android-36" "platforms;android-34" "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.22.1"
+
+      - name: Godot 4.8
+        run: |
+          set -euo pipefail
+          cd /tmp
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          sudo mv Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+          curl -fsSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -q templates.tpz -d /tmp/godot-templates
+          mv /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.8.stable/"
+
+      - name: Editor settings
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          JAVA="$(dirname $(dirname $(readlink -f $(which java))))"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" << EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$SDK"
+          export/android/java_sdk_path = "$JAVA"
+          EOF
+
+      - name: Debug keystore and version
+        working-directory: native
+        env:
+          VERSION_CODE: ${{ github.run_number * 10 + github.run_attempt }}
+          META_APP_ID: ${{ secrets.META_APP_ID }}
+          SHUSH_API_URL: ${{ secrets.SHUSH_API_URL }}
+        run: |
+          set -euo pipefail
+          keytool -genkeypair -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=SHUSH Debug,O=SHUSH,C=US"
+          python3 tools/prepare_export.py
+
+      - name: Export Quest APK
+        working-directory: native
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --xr-mode off --path . --export-debug "Meta Quest" "build/shush-quest-debug.apk" --install-android-build-template
+          test -f build/shush-quest-debug.apk
+          ls -lh build/shush-quest-debug.apk
+
+      - name: Check the manifest
+        working-directory: native
+        env:
+          VERSION_CODE: ${{ github.run_number * 10 + github.run_attempt }}
+        run: python3 tools/check_apk.py build/shush-quest-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shush-quest-debug-apk
+          path: native/build/shush-quest-debug.apk
+          if-no-files-found: error
+
+      - name: GitHub Release
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: shush-quest-${{ github.sha }}
+          name: SHUSH Quest ${{ github.sha }}
+          body: |
+            Debug-signed Quest APK from this commit. Install the game from the Meta Horizon Store ALPHA channel, not from this file. The steps are in INSTALL_NATIVE.md.
+            This debug APK is only for a computer sideload.
+          files: native/build/shush-quest-debug.apk
+          fail_on_unmatched_files: true
+          make_latest: true
+
+  store:
+    name: Quest ALPHA
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip unless the store secrets are set
+        id: gate
+        env:
+          META_APP_ID: ${{ secrets.META_APP_ID }}
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          META_USER_TOKEN: ${{ secrets.META_USER_TOKEN }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          skip=0
+          if [ -z "$META_APP_ID" ] || { [ -z "$META_APP_SECRET" ] && [ -z "$META_USER_TOKEN" ]; }; then
+            skip=1
+            echo "ALPHA upload skipped. Add META_APP_ID and META_APP_SECRET (or META_USER_TOKEN). The debug APK job is unchanged." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ -z "$ANDROID_KEYSTORE_BASE64" ] && [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            skip=1
+            echo "ALPHA upload skipped. Set ANDROID_KEYSTORE_PASSWORD to a password of at least 16 characters and do not change it after the first accepted upload. Or set ANDROID_KEYSTORE_BASE64 to a keystore you already use." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.skip != '1'
+
+      - uses: actions/setup-java@v4
+        if: steps.gate.outputs.skip != '1'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        if: steps.gate.outputs.skip != '1'
+
+      - name: Android SDK packages
+        if: steps.gate.outputs.skip != '1'
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platform-tools" "platforms;android-36" "platforms;android-34" "build-tools;36.1.0" "ndk;29.0.14206865" "cmake;3.22.1"
+
+      - name: Godot 4.8
+        if: steps.gate.outputs.skip != '1'
+        run: |
+          set -euo pipefail
+          cd /tmp
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          unzip -q godot.zip
+          sudo mv Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+          curl -fsSL -o templates.tpz "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -q templates.tpz -d /tmp/godot-templates
+          mv /tmp/godot-templates/templates/* "$HOME/.local/share/godot/export_templates/4.8.stable/"
+
+      - name: Editor settings
+        if: steps.gate.outputs.skip != '1'
+        run: |
+          mkdir -p "$HOME/.config/godot"
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          JAVA="$(dirname $(dirname $(readlink -f $(which java))))"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" << EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$SDK"
+          export/android/java_sdk_path = "$JAVA"
+          EOF
+
+      - name: Release keystore and version
+        if: steps.gate.outputs.skip != '1'
+        working-directory: native
+        env:
+          VERSION_CODE: ${{ github.run_number * 10 + github.run_attempt }}
+          META_APP_ID: ${{ secrets.META_APP_ID }}
+          SHUSH_API_URL: ${{ secrets.SHUSH_API_URL }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --user pycryptodome cryptography
+          python3 tools/stable_keystore.py release.keystore
+          python3 tools/prepare_export.py --release
+
+      - name: Export release APK
+        if: steps.gate.outputs.skip != '1'
+        working-directory: native
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          godot --headless --xr-mode off --path . --export-release "Meta Quest" "build/shush-quest-release.apk" --install-android-build-template
+          test -f build/shush-quest-release.apk
+
+      - name: Check the release manifest
+        if: steps.gate.outputs.skip != '1'
+        working-directory: native
+        env:
+          VERSION_CODE: ${{ github.run_number * 10 + github.run_attempt }}
+        run: python3 tools/check_apk.py build/shush-quest-release.apk --release
+
+      - name: Upload to the ALPHA channel
+        if: steps.gate.outputs.skip != '1'
+        working-directory: native
+        env:
+          META_APP_ID: ${{ secrets.META_APP_ID }}
+          META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          META_USER_TOKEN: ${{ secrets.META_USER_TOKEN }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/ovr-platform-util "https://www.oculus.com/download_app/?id=5159709737372459&access_token=OC|5159709737372459|"
+          chmod +x /tmp/ovr-platform-util
+          /tmp/ovr-platform-util version
+          args=(
+            --app-id "$META_APP_ID"
+            --apk build/shush-quest-release.apk
+            --channel ALPHA
+            --age-group TEENS_AND_ADULTS
+            --notes "SHUSH ${GITHUB_SHA}"
+            --disable-progress-bar
+          )
+          if [ -n "$META_APP_SECRET" ]; then
+            args+=(--app-secret "$META_APP_SECRET")
+          else
+            args+=(--token "$META_USER_TOKEN")
+          fi
+          /tmp/ovr-platform-util upload-quest-build "${args[@]}"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.skip != '1'
+        with:
+          name: shush-quest-release-apk
+          path: native/build/shush-quest-release.apk
+          if-no-files-found: error

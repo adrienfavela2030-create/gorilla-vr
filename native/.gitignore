@@ -1,0 +1,8 @@
+.godot/
+android/
+build/
+debug.keystore
+release.keystore
+*.b64
+*.translation
+.export/
