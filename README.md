@@ -2,7 +2,7 @@
 
 A WebXR monkie. You move by pushing the world with your hands. There is no joystick walk.
 
-**Play on a Quest:** https://cdn.jsdelivr.net/gh/adrienfavela2030-create/gorilla-vr@69337402e12393ed19c34c8bb1561efad37b5508/index.html
+**Play on a Quest:** https://cdn.jsdelivr.net/gh/adrienfavela2030-create/gorilla-vr@924920bc48ab21954cf49348d49e65d12d2d1a9f/index.html
 
 Desktop tests add `?dev=1`. GitHub Pages is still off: the Pages API returned 403 from this environment.
 
