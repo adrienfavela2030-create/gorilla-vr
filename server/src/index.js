@@ -271,6 +271,22 @@ export async function route(req, env, url) {
     const token = await issueSession(env, user);
     return json({ token, user: publicUser(env, user), dev: true });
   }
+  if (path === '/v1/auth/native' && req.method === 'POST') {
+    if (!env.META_APP_ID || !env.META_APP_SECRET) {
+      return json({ error: 'Set META_APP_ID and META_APP_SECRET before a headset proof can open a server session.' }, 501);
+    }
+    const b = await body(req);
+    const userId = String(b.userId || '');
+    const nonce = String(b.nonce || '');
+    if (!userId || !nonce) return json({ error: 'Need userId and nonce from the Platform SDK.' }, 400);
+    const appToken = env.META_APP_ID + '|' + env.META_APP_SECRET;
+    const verify = await fetch('https://graph.oculus.com/user_nonce_validate?token=' + encodeURIComponent(appToken) + '&user_id=' + encodeURIComponent(userId) + '&nonce=' + encodeURIComponent(nonce));
+    const verdict = await verify.json().catch(() => ({}));
+    if (!verdict.is_valid) return json({ error: 'Meta rejected the headset user proof.' }, 401);
+    const user = await upsertFromMeta(env, { metaId: userId, name: String(b.displayName || 'Monkie') });
+    const token = await issueSession(env, user);
+    return json({ token, user: publicUser(env, user) });
+  }
 
   const user = await sessionUser(req, env);
 
@@ -490,13 +506,72 @@ export async function route(req, env, url) {
     }
     return json({ ok: true, target: target ? publicUser(env, target) : null });
   }
+  if (path.startsWith('/v1/room/')) {
+    if (!env.ROOMS) return json({ error: 'Room relay is not configured. Add the ROOMS durable object binding and redeploy.' }, 501);
+    const parts = path.split('/');
+    const lobby = parts[3] === 'btm' ? 'btm' : 'main';
+    const code = normHandle(parts[4] || 'public').replace(/_/g, '') || 'public';
+    const id = env.ROOMS.idFromName(lobby + ':' + code);
+    return env.ROOMS.get(id).fetch(req);
+  }
   return json({ error: 'Not found.' }, 404);
+}
+
+export class RoomRelay {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.sockets = new Map();
+  }
+
+  async fetch(req) {
+    if (req.headers.get('Upgrade') !== 'websocket') {
+      return new Response('Expected a websocket', { status: 426 });
+    }
+    const url = new URL(req.url);
+    const token = url.searchParams.get('token') || '';
+    let user = null;
+    if (token) {
+      const sid = await read(this.env, 'session:' + token);
+      user = sid && sid.id ? await userById(this.env, sid.id) : null;
+      if (!user) return json({ error: 'Sign in first.' }, 401);
+      if (banState(user).on) return json({ error: 'This account is banned.' }, 403);
+    }
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    server.accept();
+    const id = crypto.randomUUID();
+    this.sockets.set(id, { socket: server, user });
+    server.addEventListener('message', (ev) => {
+      let msg = null;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.t === 'kick') {
+        const role = user ? roleFor(this.env, user) : 'player';
+        if (role !== 'owner' && role !== 'coowner') return;
+        const target = this.sockets.get(String(msg.id || ''));
+        if (target) {
+          target.socket.send(JSON.stringify({ t: 'kick' }));
+          target.socket.close(4000, 'kicked');
+        }
+        return;
+      }
+      const out = JSON.stringify(Object.assign({ from: id }, msg));
+      for (const [oid, row] of this.sockets) {
+        if (oid !== id) row.socket.send(out);
+      }
+    });
+    server.addEventListener('close', () => { this.sockets.delete(id); });
+    return new Response(null, { status: 101, webSocket: client });
+  }
 }
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     try {
+      if (req.headers.get('Upgrade') === 'websocket') return await route(req, env, url);
       return cors(req, await route(req, env, url));
     } catch (err) {
       const status = err.status || 500;

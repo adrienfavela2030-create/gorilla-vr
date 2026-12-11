@@ -64,4 +64,8 @@ const shop2 = await call(e, 'POST', '/v1/shop', { token: gToken, json: { sku: 'p
 if (shop2.data.user.zolts !== 17) throw new Error('shop price ' + shop2.data.user.zolts);
 const claim = await call(e, 'POST', '/v1/admin', { token: gToken, json: { action: 'kick', handle: 'vxfs' } });
 if (claim.status !== 403) throw new Error('player must not kick');
+const relay = await call(e, 'GET', '/v1/room/main/big');
+if (relay.status !== 501) throw new Error('relay should say it is not configured');
+const native = await call(e, 'POST', '/v1/auth/native', { json: { userId: '1', nonce: 'abc' } });
+if (native.status !== 501) throw new Error('native auth stays off without the app secret');
 console.log('server ok');
