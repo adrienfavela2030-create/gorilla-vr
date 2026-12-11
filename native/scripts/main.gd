@@ -67,6 +67,22 @@ func _player(path: String, loop: bool) -> AudioStreamPlayer:
 	return p
 
 
+func _computer_key(id: String) -> void:
+	if id == "r+":
+		ShushGame.color.x = clampi(ShushGame.color.x + 1, 1, 9)
+	elif id == "g+":
+		ShushGame.color.y = clampi(ShushGame.color.y + 1, 1, 9)
+	elif id == "b+":
+		ShushGame.color.z = clampi(ShushGame.color.z + 1, 1, 9)
+	elif id == "new" or id == "join":
+		ShushGame.code = "QUEST"
+	elif id == "leave":
+		ShushGame.code = "public"
+	if id.begins_with("r") or id.begins_with("g") or id.begins_with("b"):
+		player.set_fur(ShushGame.color_albedo())
+	_refresh_computer()
+
+
 func _on_gore(kind: String) -> void:
 	if kind == "tap":
 		tap_player.play()
@@ -167,6 +183,11 @@ func _hands(dt: float) -> void:
 			ShushGame.add_zolts(12)
 			ShushGame.add_xp(8)
 			ore.queue_free()
+		var key: Node = world.nearest_meta(pos, "ckey")
+		if key and not pressed.has(i):
+			pressed[i] = true
+			_computer_key(str(key.get_meta("ckey")))
+			ui_player.play()
 		var shop: Node = world.nearest_meta(pos, "shop")
 		if shop and not pressed.has(i):
 			pressed[i] = true

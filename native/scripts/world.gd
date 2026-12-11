@@ -28,6 +28,10 @@ func show_main() -> void:
 	_door("HUNT", Vector3(0, 1.2, -6.2), "btm")
 	_door("MINES", Vector3(-6.5, 1.2, -2.0), "mines")
 	_crate(Vector3(2.2, 0.3, 3.0))
+	_crate(Vector3(-3.2, 0.3, -2.2))
+	_box(Vector3(3.4, 0.9, -3.2), Vector3(1.6, 1.8, 0.4), MeshFactory.concrete(), true)
+	_box(Vector3(4.4, 0.28, 1.2), Vector3(1.1, 0.56, 0.45), MeshFactory.mat(Color(0.42, 0.28, 0.16), 0.8), true)
+	_pipe(Vector3(0, 3.5, -4.5), 6.0)
 
 
 func show_btm() -> void:
@@ -42,6 +46,9 @@ func show_btm() -> void:
 		vote_labels.append(_screen(title, Vector3(xs[i], 1.7, -6.3), i))
 	_computer(Vector3(6.0, 0, 0.5))
 	_door("MAIN", Vector3(0, 1.2, 6.2), "main")
+	_crate(Vector3(-3.6, 0.3, 1.0))
+	_box(Vector3(3.2, 0.4, -1.4), Vector3(0.9, 0.8, 0.7), MeshFactory.mat(Color(0.22, 0.16, 0.16), 0.75), true)
+	_pipe(Vector3(0, 3.2, -1.2), 5.0)
 
 
 func show_backrooms() -> void:
@@ -160,6 +167,21 @@ func _lights_warm() -> void:
 	add_child(tube)
 
 
+func _pipe(pos: Vector3, length: float) -> void:
+	var mesh := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.05
+	cyl.bottom_radius = 0.05
+	cyl.height = length
+	cyl.radial_segments = 8
+	mesh.mesh = cyl
+	mesh.material_override = MeshFactory.mat(Color(0.55, 0.58, 0.6), 0.45, 0.35)
+	mesh.position = pos
+	mesh.rotation.z = PI * 0.5
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mesh)
+
+
 func _tube(pos: Vector3) -> void:
 	var mesh := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -177,8 +199,10 @@ func _tube(pos: Vector3) -> void:
 func _label(text: String, pos: Vector3, size: float) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
-	label.font_size = 64
-	label.pixel_size = size * 0.01
+	label.font_size = 48
+	label.pixel_size = 0.002
+	label.width = 0.0
+	label.scale = Vector3.ONE
 	label.position = pos
 	label.modulate = Color(0.95, 0.55, 0.2)
 	label.billboard = BaseMaterial3D.BILLBOARD_DISABLED
@@ -204,8 +228,14 @@ func _door(title: String, pos: Vector3, dest: String) -> void:
 func _computer(pos: Vector3) -> void:
 	_box(pos + Vector3(0, 0.72, 0), Vector3(1.6, 0.08, 0.8), MeshFactory.mat(Color(0.35, 0.24, 0.16), 0.7, 0.05), true)
 	_box(pos + Vector3(0, 1.15, -0.15), Vector3(0.7, 0.55, 0.4), MeshFactory.mat(Color(0.78, 0.7, 0.55), 0.55, 0.05), true)
-	computer_label = _label("SHUSHOS\nR2 G8 B3", pos + Vector3(0, 1.15, 0.08), 0.05)
+	computer_label = _label("SHUSHOS\nR2 G8 B3", pos + Vector3(0, 1.15, 0.12), 0.05)
 	computer_label.modulate = Color(0.4, 0.95, 0.35)
+	var labels := ["R+", "G+", "B+", "NEW", "JOIN", "LEAVE"]
+	var ids := ["r+", "g+", "b+", "new", "join", "leave"]
+	for i in labels.size():
+		var key := _box(pos + Vector3(-0.45 + (i % 3) * 0.22, 0.78, 0.15 + floor(i / 3.0) * 0.18), Vector3(0.16, 0.04, 0.12), MeshFactory.mat(Color(0.86, 0.82, 0.74), 0.55), false)
+		key.set_meta("ckey", ids[i])
+		_label(labels[i], pos + Vector3(-0.45 + (i % 3) * 0.22, 0.84, 0.15 + floor(i / 3.0) * 0.18), 0.04)
 	preview = MeshInstance3D.new()
 	preview.mesh = MeshFactory.sphere(0.1, 20, 14)
 	preview.material_override = MeshFactory.mat(ShushGame.color_albedo(), 0.5)

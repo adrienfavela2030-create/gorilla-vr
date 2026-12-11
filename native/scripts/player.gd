@@ -12,6 +12,9 @@ var avatar: MonkieAvatar
 var xr_on := false
 var panel: Node3D
 var y_was := false
+var launch := Vector3.ZERO
+var self_hold := ""
+var self_start := 0.0
 
 
 func setup(enable_xr: bool) -> void:
@@ -121,25 +124,72 @@ func set_fur(color: Color) -> void:
 func _physics_process(dt: float) -> void:
 	if origin == null:
 		return
-	if not xr_on:
-		origin.position.y = 0.0
-	else:
-		origin.position.y = maxf(origin.position.y - 9.81 * dt, 0.0)
-		if _grounded():
-			origin.position.y = 0.0
+	var pushed := Vector3.ZERO
+	var hits := 0
 	for i in hands.size():
 		var ctl: Node3D = controllers[i]
 		var hand := hands[i]
-		var motion: Vector3 = ctl.global_position - hand.global_position
+		# A little below the grip, so the palm meets the floor on a Quest.
+		var target: Vector3 = ctl.global_position + Vector3(0, -0.08, 0)
+		var motion: Vector3 = target - hand.global_position
 		var hit := hand.move_and_collide(motion)
 		if hit:
-			origin.global_position += hand.global_position - ctl.global_position
+			var corr: Vector3 = hand.global_position - target
+			origin.global_position += corr
+			pushed += corr
+			hits += 1
 			if hit.get_collider() and hit.get_collider().has_meta("catch"):
 				caught_player.emit()
+	if hits > 0:
+		launch = pushed / maxf(dt, 0.001)
+		if launch.length() > 8.0:
+			launch = launch.normalized() * 8.0
+	else:
+		origin.global_position += launch * dt
+		launch.y -= 9.81 * dt
+		if _grounded():
+			if launch.y < 0.0:
+				launch.y = 0.0
+			launch.x *= 0.9
+			launch.z *= 0.9
+			origin.position.y = 0.0
+		if launch.length() < 0.08:
+			launch = Vector3.ZERO
+	_self_rip()
 	if avatar and camera and hands.size() >= 2:
 		avatar.align(camera)
 		avatar.pose_hands(hands[0].global_position, hands[1].global_position)
 	_panel()
+
+
+func _self_rip() -> void:
+	if avatar == null or not avatar.using_model:
+		return
+	if ShushGame.lobby != "btm":
+		self_hold = ""
+		return
+	if hands.size() < 2:
+		return
+	if self_hold == "":
+		for i in 2:
+			if grip(i) < 0.55:
+				continue
+			var other := 1 - i
+			var part := "hand" + ("L" if other == 0 else "R")
+			if hands[i].global_position.distance_to(hands[other].global_position) < 0.18:
+				self_hold = part
+				self_start = hands[i].global_position.distance_to(origin.global_position)
+				return
+		return
+	var grabber := 0 if self_hold.ends_with("R") else 1
+	if grip(grabber) < 0.45:
+		self_hold = ""
+		return
+	var pull := hands[grabber].global_position.distance_to(origin.global_position) - self_start
+	if pull > 0.34:
+		var part := self_hold
+		self_hold = ""
+		avatar.rip_part(part)
 
 
 func _grounded() -> bool:
